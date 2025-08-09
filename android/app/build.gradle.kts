@@ -1,3 +1,15 @@
+import java.util.Properties
+
+fun getLocalProperties(): Properties{
+    val localProperties = Properties()
+    val localPropertiesFile = rootProject.file("local.properties")
+    if(localPropertiesFile.exists()){
+        localPropertiesFile.inputStream().use{ inputStream -> localProperties.load(inputStream)}
+    }
+}
+return localProperties
+
+
 plugins {
     id("com.android.application")
     id("com.google.gms.google-services")
@@ -28,6 +40,7 @@ android {
         targetSdk = 34
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        resValue("string", "google_maps_api_key", getLocalProperties().getProperty("google.maps.api.key", "YOUR_API_KEY_NOT_FOUND"))
     }
 
     buildTypes {
