@@ -6,8 +6,9 @@ fun getLocalProperties(): Properties{
     if(localPropertiesFile.exists()){
         localPropertiesFile.inputStream().use{ inputStream -> localProperties.load(inputStream)}
     }
+    return localProperties
 }
-return localProperties
+
 
 
 plugins {

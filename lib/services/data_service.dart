@@ -71,14 +71,19 @@ class DataService {
       query = query.where('createdAt', isLessThanOrEqualTo: Timestamp.fromDate(endOfDay));
     }
 
-    if (modeOfTransport != null && modeOfTransport != 'All') {
-      query = query.where('modeOfTransport', isEqualTo: modeOfTransport);
-    }
-
+    // The query for modeOfTransport is now handled in-memory
     query = query.orderBy('createdAt', descending: true);
 
     return query.snapshots().map((snapshot) {
       List<Shipment> shipments = snapshot.docs.map((doc) => Shipment.fromFirestore(doc)).toList();
+
+      // In-memory filtering for mode of transport
+      if (modeOfTransport != null && modeOfTransport != 'All') {
+        shipments = shipments.where((shipment) {
+          // Check if any of the segments match the selected mode of transport
+          return shipment.routeSegments.any((segment) => segment.modeOfTransport == modeOfTransport);
+        }).toList();
+      }
 
       if (searchQuery != null && searchQuery.isNotEmpty) {
         final lowerCaseQuery = searchQuery.toLowerCase();
