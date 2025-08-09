@@ -1,0 +1,54 @@
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "logisticsupply-4c113",
+          "appId": "1:111281631992:android:b6e37b732f004f7f1ec10d",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "logisticsupply-4c113",
+          "configurations": {
+            "android": "1:111281631992:android:b6e37b732f004f7f1ec10d",
+            "ios": "1:111281631992:ios:4c02ee7d9d45735b1ec10d",
+            "macos": "1:111281631992:ios:4c02ee7d9d45735b1ec10d",
+            "web": "1:111281631992:web:29a6d1b6985d59d81ec10d",
+            "windows": "1:111281631992:web:18f8b23e9691f2961ec10d"
+          }
+        }
+      }
+    }
+  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "ignore": [
+        "venv",
+        ".git",
+        "firebase-debug.log",
+        "firebase-debug.*.log",
+        "*.local"
+      ],
+      "predeploy": [
+        "npm --prefix \"$RESOURCE_DIR\" run lint"
+      ],
+      "runtime": "python313"
+    },
+    {
+      "source": "functions_python",
+      "codebase": "functions_python",
+      "ignore": [
+        "venv",
+        ".git",
+        "firebase-debug.log",
+        "firebase-debug.*.log",
+        "*.local"
+      ],
+      "runtime": "python313"
+    }
+  ]
+}

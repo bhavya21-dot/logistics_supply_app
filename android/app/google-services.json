@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "111281631992",
+    "project_id": "logisticsupply-4c113",
+    "storage_bucket": "logisticsupply-4c113.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:111281631992:android:b6e37b732f004f7f1ec10d",
+        "android_client_info": {
+          "package_name": "com.example.logistics_supply_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAoQoba0EiPoNkmvaeiY7BmV1BSElJMN1I"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
