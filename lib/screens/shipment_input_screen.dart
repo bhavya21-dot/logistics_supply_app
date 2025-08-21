@@ -1,4 +1,3 @@
-// lib/screens/shipment_input_screen.dart
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:logistics_supply_app/models/shipment.dart';
@@ -25,6 +24,7 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
   final String _googleGeocodingApiKey = dotenv.env['GOOGLE_GEOCODING_API_KEY'] ?? '';
   final List<_SegmentData> _routeSegmentsData = [];
   final TextEditingController _shipmentVolumeController = TextEditingController();
+  String _selectedRoutePreference = 'Shortest Path';
 
   bool _isLoading = false;
 
@@ -248,6 +248,8 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
   }
 
   /* ---------- UI helpers ---------- */
+  
+  static const List<String> _routePreferences = ['Shortest Path', 'Safest Path'];
 
   Widget _buildCountryAutocomplete({
     required TextEditingController controller,
@@ -263,7 +265,7 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
         onCountrySelected(c);
       },
       fieldViewBuilder: (ctx, ctrl, fn, submit) => TextFormField(
-        controller: enabled ? ctrl : controller,
+        controller: ctrl,
         focusNode: fn,
         enabled: enabled,
         decoration: InputDecoration(
@@ -370,17 +372,33 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
                       validator: (v) => v == null || v.isEmpty ? 'Required' : null,
                     ),
                     const SizedBox(height: 16),
+                    DropdownButtonFormField<String>(
+                      value: _selectedRoutePreference,
+                      decoration: InputDecoration(
+                        labelText: 'Route Preference',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        prefixIcon: const Icon(Icons.alt_route),
+                        filled: true,
+                        fillColor: Colors.white,
+                      ),
+                      items: _routePreferences.map((String preference) {
+                        return DropdownMenuItem<String>(
+                          value: preference,
+                          child: Text(preference),
+                        );
+                      }).toList(),
+                      onChanged: (String? newValue) {
+                        setState(() {
+                          _selectedRoutePreference = newValue!;
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 16),
                     ListView.builder(
                       physics: const NeverScrollableScrollPhysics(),
                       shrinkWrap: true,
                       itemCount: _routeSegmentsData.length,
-                      itemBuilder: (_, i) {
-                        final seg = _routeSegmentsData[i];
-                        if (i > 0) {
-                          seg.originController.text = _routeSegmentsData[i - 1].destinationController.text;
-                        }
-                        return _buildSegmentCard(seg, i);
-                      },
+                      itemBuilder: (_, i) => _buildSegmentCard(_routeSegmentsData[i], i),
                     ),
                     const SizedBox(height: 16),
                     ElevatedButton.icon(
