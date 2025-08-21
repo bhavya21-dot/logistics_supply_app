@@ -1,4 +1,5 @@
 Logistics Supply App
+
 A mobile application developed with Flutter for logistics management, designed to streamline the process of requesting and tracking bulk material shipments. This project was developed as a college assignment, demonstrating skills in app development, cloud functions, and API integration.
 
 Features
