@@ -7,7 +7,7 @@ import 'package:logistics_supply_app/services/auth_service.dart';
 import 'package:logistics_supply_app/services/data_service.dart';
 import 'package:logistics_supply_app/services/geo_coding_services.dart';
 import 'package:logistics_supply_app/firebase_options.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart'; // Import flutter_dotenv
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class ShipmentInputScreen extends StatefulWidget {
   const ShipmentInputScreen({super.key});
@@ -93,12 +93,12 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
 
   void _addSegment() {
     setState(() {
-      _routeSegmentsData.add(_SegmentData());
-      if (_routeSegmentsData.length > 1) {
-        final previousSegment = _routeSegmentsData[_routeSegmentsData.length - 2];
-        final newSegment = _routeSegmentsData.last;
+      final newSegment = _SegmentData();
+      if (_routeSegmentsData.isNotEmpty) {
+        final previousSegment = _routeSegmentsData.last;
         newSegment.originController.text = previousSegment.destinationController.text;
       }
+      _routeSegmentsData.add(newSegment);
     });
   }
 
@@ -108,7 +108,7 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
         final removed = _routeSegmentsData.removeAt(index);
         removed.originController.dispose();
         removed.destinationController.dispose();
-        if (index < _routeSegmentsData.length && index > 0) {
+        if (index > 0 && index < _routeSegmentsData.length) {
           _routeSegmentsData[index].originController.text =
               _routeSegmentsData[index - 1].destinationController.text;
         }
@@ -135,7 +135,7 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
 
   Future<void> _submitShipmentRequest() async {
     if (!_formKey.currentState!.validate()) return;
-
+    
     if (_googleGeocodingApiKey.isEmpty) {
       _showMessage('Google Geocoding API key is missing. Please check your .env file.', isError: true);
       return;
@@ -163,7 +163,6 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
       final geo = GeocodingService(_googleGeocodingApiKey);
       final segments = <RouteSegment>[];
 
-      // Use a set to store unique countries to avoid redundant geocoding API calls
       final allCountries = <String>{};
       for (final seg in _routeSegmentsData) {
         allCountries.add(seg.originController.text.trim());
@@ -185,8 +184,12 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
         final endCountry = seg.destinationController.text.trim();
         final mode = seg.modeOfTransport!;
 
-        final startCoords = geocodedData[startCountry]!;
-        final endCoords = geocodedData[endCountry]!;
+        final startCoords = geocodedData[startCountry];
+        final endCoords = geocodedData[endCountry];
+
+        if (startCoords == null || endCoords == null) {
+          throw Exception('Missing geocoded data for one or more countries.');
+        }
 
         final distance = _calculateDistance(
           startCoords['latitude']!,
@@ -212,12 +215,22 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
         segments.add(newSegment);
       }
 
+      final originCountry = _routeSegmentsData.first.originController.text.trim();
+      final destinationCountry = _routeSegmentsData.last.destinationController.text.trim();
+      
+      final shipmentOrigin = geocodedData[originCountry];
+      final shipmentDestination = geocodedData[destinationCountry];
+      
+      if (shipmentOrigin == null || shipmentDestination == null) {
+        throw Exception('Failed to get coordinates for the shipment origin or destination.');
+      }
+
       final shipment = Shipment(
         userId: uid,
-        originCountryName: _routeSegmentsData.first.originController.text.trim(),
-        origin: geocodedData[_routeSegmentsData.first.originController.text.trim()]!,
-        destinationCountryName: _routeSegmentsData.last.destinationController.text.trim(),
-        destination: geocodedData[_routeSegmentsData.last.destinationController.text.trim()]!,
+        originCountryName: originCountry,
+        origin: shipmentOrigin,
+        destinationCountryName: destinationCountry,
+        destination: shipmentDestination,
         volumeCubicMeters: volume,
         createdAt: DateTime.now(),
         status: 'pending_options',
@@ -247,11 +260,10 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
         (c) => c.toLowerCase().contains(t.text.toLowerCase()),
       ),
       onSelected: (c) {
-        controller.text = c;
         onCountrySelected(c);
       },
       fieldViewBuilder: (ctx, ctrl, fn, submit) => TextFormField(
-        controller: ctrl,
+        controller: enabled ? ctrl : controller,
         focusNode: fn,
         enabled: enabled,
         decoration: InputDecoration(
@@ -307,8 +319,10 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
               label: 'Origin Country',
               enabled: index == 0,
               onCountrySelected: (String countryName) {
-                if (index > 0 && index < _routeSegmentsData.length) {
-                  _routeSegmentsData[index - 1].destinationController.text = countryName;
+                if (index < _routeSegmentsData.length - 1) {
+                  setState(() {
+                    _routeSegmentsData[index + 1].originController.text = countryName;
+                  });
                 }
               },
             ),
@@ -318,9 +332,12 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
               label: 'Destination Country',
               enabled: true,
               onCountrySelected: (String countryName) {
-                if (index < _routeSegmentsData.length - 1) {
-                  _routeSegmentsData[index + 1].originController.text = countryName;
-                }
+                setState(() {
+                  seg.destinationController.text = countryName;
+                  if (index < _routeSegmentsData.length - 1) {
+                    _routeSegmentsData[index + 1].originController.text = countryName;
+                  }
+                });
               },
             ),
             const SizedBox(height: 12),
@@ -357,7 +374,13 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
                       physics: const NeverScrollableScrollPhysics(),
                       shrinkWrap: true,
                       itemCount: _routeSegmentsData.length,
-                      itemBuilder: (_, i) => _buildSegmentCard(_routeSegmentsData[i], i),
+                      itemBuilder: (_, i) {
+                        final seg = _routeSegmentsData[i];
+                        if (i > 0) {
+                          seg.originController.text = _routeSegmentsData[i - 1].destinationController.text;
+                        }
+                        return _buildSegmentCard(seg, i);
+                      },
                     ),
                     const SizedBox(height: 16),
                     ElevatedButton.icon(
