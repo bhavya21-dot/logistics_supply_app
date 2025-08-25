@@ -1,3 +1,4 @@
+// lib/screens/shipment_input_screen.dart
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:logistics_supply_app/models/shipment.dart';
@@ -69,10 +70,31 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
     _addSegment();
   }
 
+  // Set up listener for destination text changes to cascade to next segment
+  void _setupDestinationListener(int segmentIndex) {
+    if (segmentIndex < 0 || segmentIndex >= _routeSegmentsData.length) return;
+    
+    _routeSegmentsData[segmentIndex].destinationController.addListener(() {
+      _onDestinationTextChanged(segmentIndex);
+    });
+  }
+
+  // Handle destination text changes and cascade to next segment
+  void _onDestinationTextChanged(int segmentIndex) {
+    if (segmentIndex < _routeSegmentsData.length - 1) {
+      final newDestination = _routeSegmentsData[segmentIndex].destinationController.text;
+      if (_routeSegmentsData[segmentIndex + 1].originController.text != newDestination) {
+        _routeSegmentsData[segmentIndex + 1].originController.text = newDestination;
+      }
+    }
+  }
+
   @override
   void dispose() {
     _shipmentVolumeController.dispose();
     for (final seg in _routeSegmentsData) {
+      // Remove listeners before disposing
+      seg.destinationController.removeListener(() => _onDestinationTextChanged(_routeSegmentsData.indexOf(seg)));
       seg.originController.dispose();
       seg.destinationController.dispose();
     }
@@ -99,6 +121,9 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
         newSegment.originController.text = previousSegment.destinationController.text;
       }
       _routeSegmentsData.add(newSegment);
+      
+      // Set up listener for the new segment's destination controller
+      _setupDestinationListener(_routeSegmentsData.length - 1);
     });
   }
 
@@ -106,21 +131,30 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
     if (index >= 0 && index < _routeSegmentsData.length) {
       setState(() {
         final removed = _routeSegmentsData.removeAt(index);
+        // Remove listeners before disposing
+        removed.destinationController.removeListener(() => _onDestinationTextChanged(index));
         removed.originController.dispose();
         removed.destinationController.dispose();
-        if (index > 0 && index < _routeSegmentsData.length) {
-          _routeSegmentsData[index].originController.text =
-              _routeSegmentsData[index - 1].destinationController.text;
-        }
+        
+        // Update the chain after removal
+        _updateSegmentChain();
       });
+    }
+  }
+
+  // Helper method to update the segment chain
+  void _updateSegmentChain() {
+    for (int i = 1; i < _routeSegmentsData.length; i++) {
+      _routeSegmentsData[i].originController.text = 
+          _routeSegmentsData[i - 1].destinationController.text;
     }
   }
 
   /* ---------- submission ---------- */
 
   double _calculateDistance(double lat1, double lon1, double lat2, double lon2) {
-    const R = 6371e3; // metres
-    final phi1 = lat1 * pi / 180; // φ, λ in radians
+    const R = 6371e3;
+    final phi1 = lat1 * pi / 180;
     final phi2 = lat2 * pi / 180;
     final deltaPhi = (lat2 - lat1) * pi / 180;
     final deltaLambda = (lon2 - lon1) * pi / 180;
@@ -130,7 +164,7 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
             sin(deltaLambda / 2) * sin(deltaLambda / 2);
     final c = 2 * atan2(sqrt(a), sqrt(1 - a));
 
-    return R * c; // in meters
+    return R * c;
   }
 
   Future<void> _submitShipmentRequest() async {
@@ -255,19 +289,24 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
     required TextEditingController controller,
     required String label,
     required bool enabled,
-    required void Function(String) onCountrySelected,
+    int? segmentIndex,
   }) {
     return Autocomplete<String>(
       optionsBuilder: (t) => _countrySuggestions.where(
         (c) => c.toLowerCase().contains(t.text.toLowerCase()),
       ),
       onSelected: (c) {
-        onCountrySelected(c);
+        controller.text = c;
+        // Trigger the text change listener manually for autocomplete selections
+        if (segmentIndex != null && label.contains('Destination')) {
+          _onDestinationTextChanged(segmentIndex);
+        }
       },
-      fieldViewBuilder: (ctx, ctrl, fn, submit) => TextFormField(
-        controller: ctrl,
+      fieldViewBuilder: (ctx, textController, fn, submit) => TextFormField(
+        controller: enabled ? textController : controller,
         focusNode: fn,
         enabled: enabled,
+        readOnly: !enabled,
         decoration: InputDecoration(
           labelText: label,
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
@@ -276,6 +315,12 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
           fillColor: enabled ? Colors.grey.shade50 : Colors.grey.shade300,
         ),
         validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null,
+        onChanged: enabled ? (value) {
+          controller.text = value;
+          if (segmentIndex != null && label.contains('Destination')) {
+            _onDestinationTextChanged(segmentIndex);
+          }
+        } : null,
       ),
     );
   }
@@ -319,28 +364,14 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
             _buildCountryAutocomplete(
               controller: seg.originController,
               label: 'Origin Country',
-              enabled: index == 0,
-              onCountrySelected: (String countryName) {
-                if (index < _routeSegmentsData.length - 1) {
-                  setState(() {
-                    _routeSegmentsData[index + 1].originController.text = countryName;
-                  });
-                }
-              },
+              enabled: index == 0, // Only first segment origin is editable
             ),
             const SizedBox(height: 12),
             _buildCountryAutocomplete(
               controller: seg.destinationController,
               label: 'Destination Country',
               enabled: true,
-              onCountrySelected: (String countryName) {
-                setState(() {
-                  seg.destinationController.text = countryName;
-                  if (index < _routeSegmentsData.length - 1) {
-                    _routeSegmentsData[index + 1].originController.text = countryName;
-                  }
-                });
-              },
+              segmentIndex: index,
             ),
             const SizedBox(height: 12),
             _buildModeDropdown(seg),
@@ -377,7 +408,7 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
                       decoration: InputDecoration(
                         labelText: 'Route Preference',
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                        prefixIcon: const Icon(Icons.alt_route),
+                        prefixIcon: Icon(Icons.alt_route),
                         filled: true,
                         fillColor: Colors.white,
                       ),
