@@ -202,33 +202,20 @@ def on_new_shipment_created(
     shipment_ref = event.data.reference
     data = event.data.to_dict()
 
-    # Debug: Log the actual data structure
-    logger.info(f"Shipment data keys: {list(data.keys())}")
-    if "availableRoutes" in data:
-        logger.info(f"AvailableRoutes keys: {list(data['availableRoutes'].keys())}")
-        if "shortestPath" in data["availableRoutes"]:
-            logger.info(f"ShortestPath type: {type(data['availableRoutes']['shortestPath'])}")
-            logger.info(f"ShortestPath content: {data['availableRoutes']['shortestPath']}")
-            if isinstance(data['availableRoutes']['shortestPath'], list):
-                logger.info(f"ShortestPath length: {len(data['availableRoutes']['shortestPath'])}")
-                if len(data['availableRoutes']['shortestPath']) > 0:
-                    logger.info(f"First segment keys: {list(data['availableRoutes']['shortestPath'][0].keys())}")
-    
-    # Prefer new structure from Flutter app: availableRoutes.shortestPath
-    # The Flutter app saves shortestPath as a direct list, not nested under 'segments'
+    # Check if we have the required data structure
+    if "availableRoutes" not in data:
+        logger.error("No 'availableRoutes' key found in shipment data. Exiting.")
+        shipment_ref.update({"status": "error_no_available_routes"})
+        return
+
     segments_raw = (
         data.get("availableRoutes", {})
             .get("shortestPath", [])
         or data.get("routeSegments", [])
     )
     
-    logger.info(f"Segments raw type: {type(segments_raw)}")
-    logger.info(f"Segments raw length: {len(segments_raw) if isinstance(segments_raw, list) else 'NOT_LIST'}")
-    
     if not segments_raw:
         logger.error("No segments found in shipment data. Exiting.")
-        logger.error(f"AvailableRoutes: {data.get('availableRoutes', 'NOT_FOUND')}")
-        logger.error(f"RouteSegments: {data.get('routeSegments', 'NOT_FOUND')}")
         shipment_ref.update({"status": "error_no_segments"})
         return
 
@@ -236,7 +223,7 @@ def on_new_shipment_created(
     has_real_route = False
     shipment_scope = data.get("shipmentScope", "Global")
 
-    # Process each segment individually for shortestPath (based on provided modes)
+
     for segment_data in segments_raw:
         start_coords = segment_data.get("startLocation")
         end_coords = segment_data.get("endLocation")
@@ -346,20 +333,10 @@ def on_new_shipment_created(
     # Update the entire shipment document using availableRoutes structure expected by the app
     new_status = "route_found" if has_real_route else "simulated_route_used"
 
-    # Start from existing availableRoutes if present to avoid overwriting unrelated fields
-    existing_available_routes = data.get("availableRoutes") or {}
-    shortest_path = existing_available_routes.get("shortestPath", {})
-    safest_path = existing_available_routes.get("safestPath", {})
-
-    # Update shortestPath.segments with processed segments
-    shortest_path = processed_segments
-
-    # Update safestPath.segments with heuristic output
-    safest_path = safest_segments
-
+    # The Flutter app expects shortestPath and safestPath to be direct lists, not nested under 'segments'
     updated_available_routes = {
-        "shortestPath": {"segments": shortest_path},
-        "safestPath": {"segments": safest_path},
+        "shortestPath": processed_segments,
+        "safestPath": safest_segments,
     }
 
     shipment_ref.update({

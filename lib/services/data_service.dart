@@ -71,7 +71,6 @@ class DataService {
       query = query.where('createdAt', isLessThanOrEqualTo: Timestamp.fromDate(endOfDay));
     }
 
-    // The query for modeOfTransport is now handled in-memory
     query = query.orderBy('createdAt', descending: true);
 
     return query.snapshots().map((snapshot) {

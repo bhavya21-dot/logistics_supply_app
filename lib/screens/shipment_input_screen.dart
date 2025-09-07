@@ -280,13 +280,6 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
         ),
       );
 
-      // Debug: Print what we're about to save
-      print('DEBUG: Shipment to save:');
-      print('  - Segments count: ${segments.length}');
-      print('  - First segment: ${segments.isNotEmpty ? segments.first.toMap() : 'NO_SEGMENTS'}');
-      print('  - AvailableRoutes: ${shipment.availableRoutes != null ? 'NOT_NULL' : 'NULL'}');
-      print('  - Shipment toMap: ${shipment.toMap()}');
-
       await _dataService.addShipment(shipment);
       _showMessage('Shipment created!');
       if (mounted) Navigator.of(context).pop();

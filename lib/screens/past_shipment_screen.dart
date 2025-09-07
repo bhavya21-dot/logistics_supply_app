@@ -198,10 +198,12 @@ class _PastShipmentScreenState extends State<PastShipmentScreen> {
             /* list */
             Expanded(
               child: StreamBuilder<List<Shipment>>(
+                key: ValueKey('${_selectedModeFilter}_${_selectedStartDate}_${_selectedEndDate}_$_searchQuery'),
                 stream: _dataService.getUserShipments(
                   uid,
                   startDate: _selectedStartDate,
                   endDate: _selectedEndDate,
+                  modeOfTransport: _selectedModeFilter,
                   searchQuery: _searchQuery,
                 ),
                 builder: (context, snapshot) {
@@ -212,11 +214,7 @@ class _PastShipmentScreenState extends State<PastShipmentScreen> {
                     return Center(child: Text('Error: ${snapshot.error}'));
                   }
                   
-                  // Filter the list in memory by mode of transport
                   List<Shipment> shipments = snapshot.data ?? [];
-                  if (_selectedModeFilter != 'All') {
-                      shipments = shipments.where((s) => s.routeSegments.any((seg) => seg.modeOfTransport == _selectedModeFilter)).toList();
-                  }
 
                   if (shipments.isEmpty) {
                     return Center(
