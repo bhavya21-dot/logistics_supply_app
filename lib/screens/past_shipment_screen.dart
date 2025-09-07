@@ -5,8 +5,7 @@ import 'package:logistics_supply_app/services/auth_service.dart';
 import 'package:logistics_supply_app/services/data_service.dart';
 import 'package:logistics_supply_app/firebase_options.dart';
 import 'package:logistics_supply_app/screens/route_selection_screen.dart';
-import 'package:logistics_supply_app/utils/string_extensions.dart';
-import 'package:logistics_supply_app/models/route_segment.dart'; // Import the new model
+// removed unused imports
 
 class PastShipmentScreen extends StatefulWidget {
   const PastShipmentScreen({super.key});
@@ -256,8 +255,31 @@ class _PastShipmentScreenState extends State<PastShipmentScreen> {
                             'ID: ${s.id?.substring(0, 8)}...',
                             style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
-                          subtitle: Text(
-                            '${s.originCountryName} → ${s.destinationCountryName}\nVolume: ${s.volumeCubicMeters} m³\nModes: $modes',
+                          subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('${s.originCountryName} → ${s.destinationCountryName}'),
+                              const SizedBox(height: 2),
+                              Text('Volume: ${s.volumeCubicMeters} m³'),
+                              const SizedBox(height: 2),
+                              Text('Modes: $modes'),
+                              const SizedBox(height: 6),
+                              Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: Colors.grey.shade200,
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Text(
+                                      s.shipmentScope,
+                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
                           trailing: IconButton(
                             icon: Icon(statusIcon),

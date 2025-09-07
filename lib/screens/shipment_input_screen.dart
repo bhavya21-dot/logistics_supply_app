@@ -20,12 +20,13 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
   final _formKey = GlobalKey<FormState>();
   final AuthService _authService = AuthService();
   late final DataService _dataService;
-  late final GeocodingService _geocodingService;
+  
 
   final String _googleGeocodingApiKey = dotenv.env['GOOGLE_GEOCODING_API_KEY'] ?? '';
   final List<_SegmentData> _routeSegmentsData = [];
   final TextEditingController _shipmentVolumeController = TextEditingController();
   String _selectedRoutePreference = 'Shortest Path';
+  String _shipmentScope = 'Global'; // 'Global' or 'India Metros'
 
   bool _isLoading = false;
 
@@ -60,41 +61,32 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
     'Train': Icons.train,
     'Seaway': Icons.directions_boat,
   };
+  
+  static const List<String> _routePreferences = ['Shortest Path', 'Safest Path'];
+
+  static const List<String> _indiaMetroCities = [
+    'Mumbai', 'Delhi', 'Bengaluru', 'Kolkata', 'Chennai', 'Hyderabad', 'Pune',
+    'Ahmedabad', 'Jaipur', 'Surat', 'Lucknow', 'Kanpur', 'Nagpur', 'Indore',
+    'Thane', 'Bhopal', 'Visakhapatnam', 'Patna', 'Vadodara', 'Ghaziabad',
+  ];
+
+  Iterable<String> _getPlaceSuggestions(String query) {
+    final source = _shipmentScope == 'India Metros' ? _indiaMetroCities : _countrySuggestions;
+    return source.where((c) => c.toLowerCase().contains(query.toLowerCase()));
+  }
 
   @override
   void initState() {
     super.initState();
     _dataService = DataService(appId: DefaultFirebaseOptions.currentPlatform.appId);
-    _geocodingService = GeocodingService(_googleGeocodingApiKey);
     _addSegment();
     _addSegment();
-  }
-
-  // Set up listener for destination text changes to cascade to next segment
-  void _setupDestinationListener(int segmentIndex) {
-    if (segmentIndex < 0 || segmentIndex >= _routeSegmentsData.length) return;
-    
-    _routeSegmentsData[segmentIndex].destinationController.addListener(() {
-      _onDestinationTextChanged(segmentIndex);
-    });
-  }
-
-  // Handle destination text changes and cascade to next segment
-  void _onDestinationTextChanged(int segmentIndex) {
-    if (segmentIndex < _routeSegmentsData.length - 1) {
-      final newDestination = _routeSegmentsData[segmentIndex].destinationController.text;
-      if (_routeSegmentsData[segmentIndex + 1].originController.text != newDestination) {
-        _routeSegmentsData[segmentIndex + 1].originController.text = newDestination;
-      }
-    }
   }
 
   @override
   void dispose() {
     _shipmentVolumeController.dispose();
     for (final seg in _routeSegmentsData) {
-      // Remove listeners before disposing
-      seg.destinationController.removeListener(() => _onDestinationTextChanged(_routeSegmentsData.indexOf(seg)));
       seg.originController.dispose();
       seg.destinationController.dispose();
     }
@@ -121,40 +113,44 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
         newSegment.originController.text = previousSegment.destinationController.text;
       }
       _routeSegmentsData.add(newSegment);
-      
-      // Set up listener for the new segment's destination controller
-      _setupDestinationListener(_routeSegmentsData.length - 1);
     });
   }
 
   void _removeSegment(int index) {
-    if (index >= 0 && index < _routeSegmentsData.length) {
+    if (index >= 0 && index < _routeSegmentsData.length && _routeSegmentsData.length > 1) {
       setState(() {
         final removed = _routeSegmentsData.removeAt(index);
-        // Remove listeners before disposing
-        removed.destinationController.removeListener(() => _onDestinationTextChanged(index));
         removed.originController.dispose();
         removed.destinationController.dispose();
-        
-        // Update the chain after removal
+
+        // Update chain after removal
         _updateSegmentChain();
       });
     }
   }
 
-  // Helper method to update the segment chain
   void _updateSegmentChain() {
     for (int i = 1; i < _routeSegmentsData.length; i++) {
-      _routeSegmentsData[i].originController.text = 
-          _routeSegmentsData[i - 1].destinationController.text;
+      _routeSegmentsData[i].originController.text = _routeSegmentsData[i - 1].destinationController.text;
     }
+  }
+
+  void _onDestinationChanged(int segmentIndex, String destination) {
+    setState(() {
+      _routeSegmentsData[segmentIndex].destinationController.text = destination;
+      
+      // Update all subsequent segments' origins
+      for (int i = segmentIndex + 1; i < _routeSegmentsData.length; i++) {
+        _routeSegmentsData[i].originController.text = destination;
+      }
+    });
   }
 
   /* ---------- submission ---------- */
 
   double _calculateDistance(double lat1, double lon1, double lat2, double lon2) {
-    const R = 6371e3;
-    final phi1 = lat1 * pi / 180;
+    const R = 6371e3; // metres
+    final phi1 = lat1 * pi / 180; // φ, λ in radians
     final phi2 = lat2 * pi / 180;
     final deltaPhi = (lat2 - lat1) * pi / 180;
     final deltaLambda = (lon2 - lon1) * pi / 180;
@@ -164,7 +160,7 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
             sin(deltaLambda / 2) * sin(deltaLambda / 2);
     final c = 2 * atan2(sqrt(a), sqrt(1 - a));
 
-    return R * c;
+    return R * c; // in meters
   }
 
   Future<void> _submitShipmentRequest() async {
@@ -197,19 +193,27 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
       final geo = GeocodingService(_googleGeocodingApiKey);
       final segments = <RouteSegment>[];
 
-      final allCountries = <String>{};
+      String qualifyAddress(String name) {
+        final trimmed = name.trim();
+        if (_shipmentScope == 'India Metros') {
+          return '$trimmed, India';
+        }
+        return trimmed;
+      }
+
+      final allPlaces = <String>{};
       for (final seg in _routeSegmentsData) {
-        allCountries.add(seg.originController.text.trim());
-        allCountries.add(seg.destinationController.text.trim());
+        allPlaces.add(qualifyAddress(seg.originController.text));
+        allPlaces.add(qualifyAddress(seg.destinationController.text));
       }
       
       final Map<String, Map<String, double>> geocodedData = {};
-      for (final country in allCountries) {
-        final coords = await geo.getCoordinatesForAddress(country);
+      for (final place in allPlaces) {
+        final coords = await geo.getCoordinatesForAddress(place);
         if (coords != null) {
-          geocodedData[country] = coords;
+          geocodedData[place] = coords;
         } else {
-          throw Exception('Failed to geocode address: $country');
+          throw Exception('Failed to geocode address: $place');
         }
       }
 
@@ -218,8 +222,8 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
         final endCountry = seg.destinationController.text.trim();
         final mode = seg.modeOfTransport!;
 
-        final startCoords = geocodedData[startCountry];
-        final endCoords = geocodedData[endCountry];
+        final startCoords = geocodedData[qualifyAddress(startCountry)];
+        final endCoords = geocodedData[qualifyAddress(endCountry)];
 
         if (startCoords == null || endCoords == null) {
           throw Exception('Missing geocoded data for one or more countries.');
@@ -252,13 +256,13 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
       final originCountry = _routeSegmentsData.first.originController.text.trim();
       final destinationCountry = _routeSegmentsData.last.destinationController.text.trim();
       
-      final shipmentOrigin = geocodedData[originCountry];
-      final shipmentDestination = geocodedData[destinationCountry];
+      final shipmentOrigin = geocodedData[qualifyAddress(originCountry)];
+      final shipmentDestination = geocodedData[qualifyAddress(destinationCountry)];
       
       if (shipmentOrigin == null || shipmentDestination == null) {
         throw Exception('Failed to get coordinates for the shipment origin or destination.');
       }
-
+      
       final shipment = Shipment(
         userId: uid,
         originCountryName: originCountry,
@@ -268,8 +272,20 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
         volumeCubicMeters: volume,
         createdAt: DateTime.now(),
         status: 'pending_options',
-        routeSegments: segments,
+        routePreference: _selectedRoutePreference,
+        shipmentScope: _shipmentScope,
+        availableRoutes: AvailableRoutes(
+          shortestPath: segments,
+          safestPath: segments, // This will be updated by the backend
+        ),
       );
+
+      // Debug: Print what we're about to save
+      print('DEBUG: Shipment to save:');
+      print('  - Segments count: ${segments.length}');
+      print('  - First segment: ${segments.isNotEmpty ? segments.first.toMap() : 'NO_SEGMENTS'}');
+      print('  - AvailableRoutes: ${shipment.availableRoutes != null ? 'NOT_NULL' : 'NULL'}');
+      print('  - Shipment toMap: ${shipment.toMap()}');
 
       await _dataService.addShipment(shipment);
       _showMessage('Shipment created!');
@@ -283,45 +299,42 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
 
   /* ---------- UI helpers ---------- */
   
-  static const List<String> _routePreferences = ['Shortest Path', 'Safest Path'];
-
   Widget _buildCountryAutocomplete({
     required TextEditingController controller,
     required String label,
     required bool enabled,
-    int? segmentIndex,
+    required void Function(String) onCountrySelected,
+    required int index,
   }) {
     return Autocomplete<String>(
-      optionsBuilder: (t) => _countrySuggestions.where(
-        (c) => c.toLowerCase().contains(t.text.toLowerCase()),
-      ),
-      onSelected: (c) {
-        controller.text = c;
-        // Trigger the text change listener manually for autocomplete selections
-        if (segmentIndex != null && label.contains('Destination')) {
-          _onDestinationTextChanged(segmentIndex);
-        }
+      optionsBuilder: (t) => _getPlaceSuggestions(t.text),
+      onSelected: onCountrySelected,
+      fieldViewBuilder: (ctx, ctrl, fn, submit) {
+        // Sync the autocomplete controller with our segment controller
+        ctrl.text = controller.text;
+        ctrl.selection = controller.selection;
+        
+        return TextFormField(
+          controller: ctrl,
+          focusNode: fn,
+          enabled: enabled,
+          decoration: InputDecoration(
+            labelText: _shipmentScope == 'India Metros' ? label.replaceAll('Country', 'City') : label,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            prefixIcon: const Icon(Icons.flag),
+            filled: true,
+            fillColor: enabled ? Colors.grey.shade50 : Colors.grey.shade300,
+          ),
+          validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null,
+          onChanged: (value) {
+            // Keep our controller in sync
+            controller.text = value;
+            if (label.contains('Destination')) {
+              onCountrySelected(value);
+            }
+          },
+        );
       },
-      fieldViewBuilder: (ctx, textController, fn, submit) => TextFormField(
-        controller: enabled ? textController : controller,
-        focusNode: fn,
-        enabled: enabled,
-        readOnly: !enabled,
-        decoration: InputDecoration(
-          labelText: label,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-          prefixIcon: const Icon(Icons.flag),
-          filled: true,
-          fillColor: enabled ? Colors.grey.shade50 : Colors.grey.shade300,
-        ),
-        validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null,
-        onChanged: enabled ? (value) {
-          controller.text = value;
-          if (segmentIndex != null && label.contains('Destination')) {
-            _onDestinationTextChanged(segmentIndex);
-          }
-        } : null,
-      ),
     );
   }
 
@@ -364,14 +377,22 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
             _buildCountryAutocomplete(
               controller: seg.originController,
               label: 'Origin Country',
-              enabled: index == 0, // Only first segment origin is editable
+              enabled: index == 0, // Only first segment can change origin
+              onCountrySelected: (String countryName) {
+                // This won't be called for origins since they're disabled (except first)
+                seg.originController.text = countryName;
+              },
+              index: index,
             ),
             const SizedBox(height: 12),
             _buildCountryAutocomplete(
               controller: seg.destinationController,
               label: 'Destination Country',
               enabled: true,
-              segmentIndex: index,
+              onCountrySelected: (String countryName) {
+                _onDestinationChanged(index, countryName);
+              },
+              index: index,
             ),
             const SizedBox(height: 12),
             _buildModeDropdown(seg),
@@ -393,6 +414,35 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
                 key: _formKey,
                 child: Column(
                   children: [
+                    DropdownButtonFormField<String>(
+                      value: _shipmentScope,
+                      decoration: InputDecoration(
+                        labelText: 'Shipment Scope',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        prefixIcon: const Icon(Icons.public),
+                        filled: true,
+                        fillColor: Colors.white,
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 'Global', child: Text('Global')),
+                        DropdownMenuItem(value: 'India Metros', child: Text('India Metros')),
+                      ],
+                      onChanged: (v) {
+                        if (v == null) return;
+                        setState(() {
+                          _shipmentScope = v;
+                          // reset segments to avoid mixed data
+                          for (final seg in _routeSegmentsData) {
+                            seg.originController.dispose();
+                            seg.destinationController.dispose();
+                          }
+                          _routeSegmentsData.clear();
+                          _addSegment();
+                          _addSegment();
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 16),
                     TextFormField(
                       controller: _shipmentVolumeController,
                       decoration: const InputDecoration(
@@ -408,7 +458,7 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
                       decoration: InputDecoration(
                         labelText: 'Route Preference',
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                        prefixIcon: Icon(Icons.alt_route),
+                        prefixIcon: const Icon(Icons.alt_route),
                         filled: true,
                         fillColor: Colors.white,
                       ),

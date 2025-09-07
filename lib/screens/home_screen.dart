@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+// removed unused firebase_auth import
 import 'package:logistics_supply_app/services/auth_service.dart';
 import 'package:logistics_supply_app/services/data_service.dart';
 import 'package:logistics_supply_app/firebase_options.dart';
 import 'package:logistics_supply_app/screens/login_screen.dart';
-import 'package:logistics_supply_app/screens/shipment_input_screen.dart';
-import 'package:logistics_supply_app/screens/past_shipment_screen.dart';
 import 'package:logistics_supply_app/screens/route_selection_screen.dart';
 import 'package:logistics_supply_app/models/shipment.dart';
 import 'package:logistics_supply_app/utils/string_extensions.dart';
@@ -20,7 +18,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final AuthService _authService = AuthService();
   late final DataService _dataService;
-  User? _currentUser;
+  // removed unused _currentUser
 
   static const Map<String, Color> _statusColors = {
     'total': Colors.indigo,
@@ -53,7 +51,6 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _dataService = DataService(appId: DefaultFirebaseOptions.currentPlatform.appId);
-    _currentUser = _authService.getCurrentUser();
   }
 
   Future<void> _logout() async {
@@ -333,22 +330,38 @@ class _HomeScreenState extends State<HomeScreen> {
                                       'ID: ${shipment.id?.substring(0, 6)}...',
                                       style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: Colors.black87),
                                     ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                      decoration: BoxDecoration(
-                                        color: statusColor.withOpacity(0.15),
-                                        borderRadius: BorderRadius.circular(20),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          Icon(statusIcon, size: 16, color: statusColor),
-                                          const SizedBox(width: 6),
-                                          Text(
-                                            shipment.status.replaceAll('_', ' ').toCapitalized(),
-                                            style: TextStyle(color: statusColor, fontSize: 12, fontWeight: FontWeight.w600),
+                                    Row(
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                          decoration: BoxDecoration(
+                                            color: Colors.grey.shade200,
+                                            borderRadius: BorderRadius.circular(20),
                                           ),
-                                        ],
-                                      ),
+                                          child: Text(
+                                            shipment.shipmentScope,
+                                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.black87),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                          decoration: BoxDecoration(
+                                            color: statusColor.withOpacity(0.15),
+                                            borderRadius: BorderRadius.circular(20),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Icon(statusIcon, size: 16, color: statusColor),
+                                              const SizedBox(width: 6),
+                                              Text(
+                                                shipment.status.replaceAll('_', ' ').toCapitalized(),
+                                                style: TextStyle(color: statusColor, fontSize: 12, fontWeight: FontWeight.w600),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ],
                                 ),

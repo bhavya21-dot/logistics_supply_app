@@ -202,17 +202,41 @@ def on_new_shipment_created(
     shipment_ref = event.data.reference
     data = event.data.to_dict()
 
-    # The Flutter app now sends a list of segment data
-    segments_raw = data.get("routeSegments", [])
+    # Debug: Log the actual data structure
+    logger.info(f"Shipment data keys: {list(data.keys())}")
+    if "availableRoutes" in data:
+        logger.info(f"AvailableRoutes keys: {list(data['availableRoutes'].keys())}")
+        if "shortestPath" in data["availableRoutes"]:
+            logger.info(f"ShortestPath type: {type(data['availableRoutes']['shortestPath'])}")
+            logger.info(f"ShortestPath content: {data['availableRoutes']['shortestPath']}")
+            if isinstance(data['availableRoutes']['shortestPath'], list):
+                logger.info(f"ShortestPath length: {len(data['availableRoutes']['shortestPath'])}")
+                if len(data['availableRoutes']['shortestPath']) > 0:
+                    logger.info(f"First segment keys: {list(data['availableRoutes']['shortestPath'][0].keys())}")
+    
+    # Prefer new structure from Flutter app: availableRoutes.shortestPath
+    # The Flutter app saves shortestPath as a direct list, not nested under 'segments'
+    segments_raw = (
+        data.get("availableRoutes", {})
+            .get("shortestPath", [])
+        or data.get("routeSegments", [])
+    )
+    
+    logger.info(f"Segments raw type: {type(segments_raw)}")
+    logger.info(f"Segments raw length: {len(segments_raw) if isinstance(segments_raw, list) else 'NOT_LIST'}")
+    
     if not segments_raw:
-        logger.error("No routeSegments found in shipment data. Exiting.")
+        logger.error("No segments found in shipment data. Exiting.")
+        logger.error(f"AvailableRoutes: {data.get('availableRoutes', 'NOT_FOUND')}")
+        logger.error(f"RouteSegments: {data.get('routeSegments', 'NOT_FOUND')}")
         shipment_ref.update({"status": "error_no_segments"})
         return
 
     processed_segments = []
     has_real_route = False
+    shipment_scope = data.get("shipmentScope", "Global")
 
-    # Process each segment individually
+    # Process each segment individually for shortestPath (based on provided modes)
     for segment_data in segments_raw:
         start_coords = segment_data.get("startLocation")
         end_coords = segment_data.get("endLocation")
@@ -242,6 +266,7 @@ def on_new_shipment_created(
         end_lng = end_coords.get("longitude")
 
         route_info = None
+        # For local shipments (India Metros), we still prefer a real road route when possible.
         if mode == "Road" and GOOGLE_ROUTES_API_KEY:
             route_info = get_real_route_option(start_lat, start_lng, end_lat, end_lng, GOOGLE_ROUTES_API_KEY)
             if route_info:
@@ -266,8 +291,82 @@ def on_new_shipment_created(
             "endCountryName": segment_data.get("endCountryName", "Unknown"),
         })
 
-    # Update the entire shipment document
+    # --- Build safestPath using a simple risk heuristic ---
+    def choose_safest_mode(distance_m: float, scope: str) -> str:
+        # Lower risk preferred: Flight < Train < Seaway < Road
+        if scope == "India Metros":
+            if distance_m >= 800_000:
+                return "Flight"
+            return "Train"
+        # Global heuristic
+        if distance_m >= 1_500_000:
+            return "Flight"
+        if distance_m >= 300_000:
+            return "Train"
+        return "Road"
+
+    safest_segments = []
+    for seg in processed_segments:
+        start_coords = seg.get("startLocation")
+        end_coords = seg.get("endLocation")
+        # compute safest mode by distance and scope
+        distance_m = seg.get("distance") or haversine_distance(
+            start_coords.get("latitude"), start_coords.get("longitude"),
+            end_coords.get("latitude"), end_coords.get("longitude")
+        )
+        safest_mode = choose_safest_mode(distance_m, shipment_scope)
+
+        route_info = None
+        if safest_mode == "Road" and GOOGLE_ROUTES_API_KEY:
+            route_info = get_real_route_option(
+                start_coords["latitude"], start_coords["longitude"],
+                end_coords["latitude"], end_coords["longitude"],
+                GOOGLE_ROUTES_API_KEY,
+            )
+            if route_info:
+                has_real_route = True
+        if not route_info:
+            route_info = get_simulated_route_option(safest_mode, start_coords, end_coords)
+
+        safest_segments.append({
+            "providerName": route_info["source"],
+            "providerId": "auto_generated",
+            "routeDescription": route_info["polyline"],
+            "estimatedCost": route_info["distance"] * 0.001,
+            "estimatedTurns": 0,
+            "estimatedDeliveryTime": datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=int(route_info["duration"].rstrip("s"))),
+            "modeOfTransport": safest_mode,
+            "startLocation": start_coords,
+            "endLocation": end_coords,
+            "distance": route_info["distance"],
+            "startCountryName": seg.get("startCountryName", "Unknown"),
+            "endCountryName": seg.get("endCountryName", "Unknown"),
+        })
+
+    # Update the entire shipment document using availableRoutes structure expected by the app
     new_status = "route_found" if has_real_route else "simulated_route_used"
-    shipment_ref.update({"routeSegments": processed_segments, "status": new_status})
+
+    # Start from existing availableRoutes if present to avoid overwriting unrelated fields
+    existing_available_routes = data.get("availableRoutes") or {}
+    shortest_path = existing_available_routes.get("shortestPath", {})
+    safest_path = existing_available_routes.get("safestPath", {})
+
+    # Update shortestPath.segments with processed segments
+    shortest_path = processed_segments
+
+    # Update safestPath.segments with heuristic output
+    safest_path = safest_segments
+
+    updated_available_routes = {
+        "shortestPath": {"segments": shortest_path},
+        "safestPath": {"segments": safest_path},
+    }
+
+    shipment_ref.update({
+        "availableRoutes": updated_available_routes,
+        "status": new_status,
+        # preserve scope for analytics/filters; function is scope-aware but does not change it
+        "shipmentScope": shipment_scope,
+    })
 
     logger.info("=== SHIPMENT PROCESSING FINISHED ===")

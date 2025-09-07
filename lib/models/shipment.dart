@@ -1,6 +1,41 @@
-// lib/models/shipment.dart
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:logistics_supply_app/models/route_segment.dart';
+
+// Helper class to represent the new available routes structure
+class AvailableRoutes {
+  final List<RouteSegment> shortestPath;
+  final List<RouteSegment> safestPath;
+  
+  AvailableRoutes({required this.shortestPath, required this.safestPath});
+
+  factory AvailableRoutes.fromFirestore(Map<String, dynamic> data) {
+    // Handle both old nested structure and new direct structure
+    List<dynamic> shortestPathData;
+    List<dynamic> safestPathData;
+    
+    if (data['shortestPath'] is Map && data['shortestPath'].containsKey('segments')) {
+      // Old nested structure: shortestPath.segments
+      shortestPathData = (data['shortestPath']['segments'] as List<dynamic>? ?? []);
+    } else {
+      // New direct structure: shortestPath is directly a list
+      shortestPathData = (data['shortestPath'] as List<dynamic>? ?? []);
+    }
+    
+    if (data['safestPath'] is Map && data['safestPath'].containsKey('segments')) {
+      // Old nested structure: safestPath.segments
+      safestPathData = (data['safestPath']['segments'] as List<dynamic>? ?? []);
+    } else {
+      // New direct structure: safestPath is directly a list
+      safestPathData = (data['safestPath'] as List<dynamic>? ?? []);
+    }
+
+    return AvailableRoutes(
+      shortestPath: shortestPathData.map((e) => RouteSegment.fromFirestore(e as Map<String, dynamic>)).toList(),
+      safestPath: safestPathData.map((e) => RouteSegment.fromFirestore(e as Map<String, dynamic>)).toList(),
+    );
+  }
+}
+
 
 class Shipment {
   final String? id;
@@ -13,7 +48,17 @@ class Shipment {
   final String status;
   final DateTime createdAt;
   final DateTime? updatedAt;
-  final List<RouteSegment> routeSegments;
+  final AvailableRoutes? availableRoutes; // New field for both path options
+  final String? routePreference; // Retained to track user's choice
+  final String shipmentScope; // 'Global' or 'India Metros'
+
+  // This property will return the currently selected path's segments
+  List<RouteSegment> get routeSegments {
+    if (availableRoutes == null) return [];
+    return routePreference == 'Safest Path'
+        ? availableRoutes!.safestPath
+        : availableRoutes!.shortestPath;
+  }
 
   Shipment({
     this.id,
@@ -26,17 +71,18 @@ class Shipment {
     this.status = 'pending',
     required this.createdAt,
     this.updatedAt,
-    required this.routeSegments,
+    this.availableRoutes,
+    this.routePreference,
+    this.shipmentScope = 'Global',
   });
 
   /* ---------- Firestore ---------- */
   factory Shipment.fromFirestore(DocumentSnapshot doc) {
     final data = doc.data() as Map<String, dynamic>? ?? {};
 
-    final rawSegments = data['routeSegments'] as List<dynamic>? ?? [];
-    final segments = rawSegments
-        .map((e) => RouteSegment.fromFirestore(e as Map<String, dynamic>))
-        .toList();
+    final availableRoutesData = (data['availableRoutes'] is Map)
+        ? AvailableRoutes.fromFirestore(data['availableRoutes'])
+        : null;
 
     return Shipment(
       id: doc.id,
@@ -53,7 +99,9 @@ class Shipment {
       status: data['status'] ?? 'pending',
       createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
-      routeSegments: segments,
+      availableRoutes: availableRoutesData,
+      routePreference: data['routePreference'] ?? 'Shortest Path',
+      shipmentScope: data['shipmentScope'] ?? 'Global',
     );
   }
 
@@ -68,7 +116,12 @@ class Shipment {
       'status': status,
       'createdAt': Timestamp.fromDate(createdAt),
       'updatedAt': updatedAt != null ? Timestamp.fromDate(updatedAt!) : null,
-      'routeSegments': routeSegments.map((e) => e.toMap()).toList(),
+      'routePreference': routePreference,
+      'shipmentScope': shipmentScope,
+      'availableRoutes': availableRoutes != null ? {
+        'shortestPath': availableRoutes!.shortestPath.map((seg) => seg.toMap()).toList(),
+        'safestPath': availableRoutes!.safestPath.map((seg) => seg.toMap()).toList(),
+      } : null,
     };
   }
 
@@ -84,7 +137,9 @@ class Shipment {
     String? status,
     DateTime? createdAt,
     DateTime? updatedAt,
-    List<RouteSegment>? routeSegments,
+    AvailableRoutes? availableRoutes,
+    String? routePreference,
+    String? shipmentScope,
   }) {
     return Shipment(
       id: id ?? this.id,
@@ -97,7 +152,9 @@ class Shipment {
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
-      routeSegments: routeSegments ?? this.routeSegments,
+      availableRoutes: availableRoutes ?? this.availableRoutes,
+      routePreference: routePreference ?? this.routePreference,
+      shipmentScope: shipmentScope ?? this.shipmentScope,
     );
   }
 }
