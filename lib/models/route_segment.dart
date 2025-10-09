@@ -17,6 +17,14 @@ class RouteSegment {
   final Map<String, dynamic> startLocation;
   final Map<String, dynamic> endLocation;
   final double distance;
+  
+  // Enhanced location fields for sector-level addressing
+  final String? startCity;
+  final String? startSector;
+  final String? endCity;
+  final String? endSector;
+  final String? formattedStartAddress;
+  final String? formattedEndAddress;
 
   RouteSegment({
     required this.startCountryName,
@@ -31,6 +39,12 @@ class RouteSegment {
     required this.startLocation,
     required this.endLocation,
     required this.distance,
+    this.startCity,
+    this.startSector,
+    this.endCity,
+    this.endSector,
+    this.formattedStartAddress,
+    this.formattedEndAddress,
   });
 
   /* ---------- Firestore ---------- */
@@ -53,6 +67,13 @@ class RouteSegment {
           ? Map<String, dynamic>.from(data['endLocation'])
           : {'latitude': 0.0, 'longitude': 0.0},
       distance: (data['distance'] ?? 0.0).toDouble(),
+      // Enhanced location fields
+      startCity: data['startCity']?.toString(),
+      startSector: data['startSector']?.toString(),
+      endCity: data['endCity']?.toString(),
+      endSector: data['endSector']?.toString(),
+      formattedStartAddress: data['formattedStartAddress']?.toString(),
+      formattedEndAddress: data['formattedEndAddress']?.toString(),
     );
   }
 
@@ -70,6 +91,13 @@ class RouteSegment {
       'startLocation': startLocation,
       'endLocation': endLocation,
       'distance': distance,
+      // Enhanced location fields
+      if (startCity != null) 'startCity': startCity,
+      if (startSector != null) 'startSector': startSector,
+      if (endCity != null) 'endCity': endCity,
+      if (endSector != null) 'endSector': endSector,
+      if (formattedStartAddress != null) 'formattedStartAddress': formattedStartAddress,
+      if (formattedEndAddress != null) 'formattedEndAddress': formattedEndAddress,
     };
   }
 
@@ -81,6 +109,10 @@ class RouteSegment {
     Future<String> Function(double, double)? geocoder,
     String providerName = 'Simulated Provider',
     String providerId = 'auto_generated',
+    String? startCity,
+    String? startSector,
+    String? endCity,
+    String? endSector,
   }) async {
     final apiKey = dotenv.env['GOOGLE_GEOCODING_API_KEY'] ?? '';
     final geo = geocoder ?? GeocodingService(apiKey).countryFromLatLng;
@@ -105,6 +137,10 @@ class RouteSegment {
       startLocation: startLocation,
       endLocation: endLocation,
       distance: distance,
+      startCity: startCity,
+      startSector: startSector,
+      endCity: endCity,
+      endSector: endSector,
     );
   }
 

@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/rendering.dart';
 import 'package:logistics_supply_app/firebase_options.dart';
 import 'package:logistics_supply_app/screens/login_screen.dart';
 import 'package:logistics_supply_app/screens/signup_screen.dart';
-import 'package:logistics_supply_app/screens/home_screen.dart';
+import 'package:logistics_supply_app/screens/home_screen_minimalistic.dart';
 import 'package:logistics_supply_app/screens/past_shipment_screen.dart';
-import 'package:logistics_supply_app/screens/route_selection_screen.dart';
 import 'package:logistics_supply_app/screens/shipment_input_screen.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
@@ -30,52 +30,165 @@ class MyApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'Logistics Supply App',
       theme: ThemeData(
-        primarySwatch: Colors.blueGrey,
-        colorScheme: ColorScheme.fromSwatch(
-          primarySwatch: Colors.blueGrey,
-          accentColor: Colors.deepOrangeAccent,
-        ).copyWith(
-          secondary: Colors.deepOrangeAccent,
+        useMaterial3: true,
+        // Minimalistic cold color scheme for professional bulk ordering
+        colorScheme: const ColorScheme(
+          brightness: Brightness.light,
+          primary: Color(0xFF37474F),      // Cool dark blue-grey
+          onPrimary: Color(0xFFFFFFFF),    // White text on primary
+          secondary: Color(0xFF546E7A),    // Muted blue-grey
+          onSecondary: Color(0xFFFFFFFF),  // White text on secondary
+          surface: Color(0xFFF8F9FA),      // Very light cool grey
+          onSurface: Color(0xFF263238),    // Dark cool grey for text
+          onSurfaceVariant: Color(0xFFFFFFFF),   // Pure white surface
+          surfaceContainerHighest: Color(0xFF37474F), // Dark text on surface
+          error: Color(0xFF78909C),        // Muted cool error color
+          onError: Color(0xFFFFFFFF),      // White text on error
+          outline: Color(0xFFB0BEC5),      // Light cool grey outline
+          shadow: Color(0xFF90A4AE),       // Cool shadow
         ),
+        // Minimalistic AppBar for professional look
         appBarTheme: const AppBarTheme(
-          backgroundColor: Colors.blueGrey,
-          foregroundColor: Colors.white,
+          backgroundColor: Color(0xFF37474F),
+          foregroundColor: Color(0xFFFFFFFF),
           elevation: 0,
+          titleTextStyle: TextStyle(
+            color: Color(0xFFFFFFFF),
+            fontSize: 18,
+            fontWeight: FontWeight.w500,
+            letterSpacing: 0.5,
+          ),
         ),
+        // Clean button styling for bulk operations
         elevatedButtonTheme: ElevatedButtonThemeData(
           style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFF37474F),
+            foregroundColor: const Color(0xFFFFFFFF),
+            elevation: 1,
+            shadowColor: const Color(0xFF90A4AE),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(6),
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+            textStyle: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.5,
+            ),
           ),
         ),
+        // Minimal input decoration
         inputDecorationTheme: InputDecorationTheme(
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(8),
-            borderSide: BorderSide.none,
-          ),
           filled: true,
-          fillColor: Colors.grey[100],
-          contentPadding: const EdgeInsets.symmetric(vertical: 15, horizontal: 10),
-        ),
-        cardTheme: CardThemeData(
-          elevation: 5,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+          fillColor: const Color(0xFFF8F9FA),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(6),
+            borderSide: const BorderSide(
+              color: Color(0xFFB0BEC5),
+              width: 1,
+            ),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(6),
+            borderSide: const BorderSide(
+              color: Color(0xFFB0BEC5),
+              width: 1,
+            ),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(6),
+            borderSide: const BorderSide(
+              color: Color(0xFF37474F),
+              width: 2,
+            ),
+          ),
+          contentPadding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+          labelStyle: const TextStyle(
+            color: Color(0xFF546E7A),
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
           ),
         ),
+        // Clean card design
+        cardTheme: CardThemeData(
+          elevation: 1,
+          shadowColor: const Color(0xFF90A4AE).withOpacity(0.15),
+          color: const Color(0xFFFFFFFF),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+            side: const BorderSide(
+              color: Color(0xFFECEFF1),
+              width: 1,
+            ),
+          ),
+        ),
+        // Professional typography with enhanced readability
         textTheme: const TextTheme(
-          headlineLarge: TextStyle(fontSize: 32.0, fontWeight: FontWeight.bold),
-          headlineMedium: TextStyle(fontSize: 28.0, fontWeight: FontWeight.bold),
-          headlineSmall: TextStyle(fontSize: 24.0, fontWeight: FontWeight.bold),
-          titleLarge: TextStyle(fontSize: 20.0, fontWeight: FontWeight.bold),
-          titleMedium: TextStyle(fontSize: 18.0, fontWeight: FontWeight.w600),
-          titleSmall: TextStyle(fontSize: 16.0, fontWeight: FontWeight.w500),
-          bodyLarge: TextStyle(fontSize: 16.0),
-          bodyMedium: TextStyle(fontSize: 14.0),
-          bodySmall: TextStyle(fontSize: 12.0),
-          labelLarge: TextStyle(fontSize: 14.0, fontWeight: FontWeight.bold),
+          headlineLarge: TextStyle(
+            fontSize: 28.0, 
+            fontWeight: FontWeight.w600, 
+            color: Color(0xFF263238),
+            letterSpacing: -0.5,
+          ),
+          headlineMedium: TextStyle(
+            fontSize: 24.0, 
+            fontWeight: FontWeight.w600, 
+            color: Color(0xFF263238),
+            letterSpacing: -0.25,
+          ),
+          headlineSmall: TextStyle(
+            fontSize: 20.0, 
+            fontWeight: FontWeight.w600, 
+            color: Color(0xFF37474F),
+          ),
+          titleLarge: TextStyle(
+            fontSize: 18.0, 
+            fontWeight: FontWeight.w700, 
+            color: Color(0xFF37474F),
+            letterSpacing: 0.15,
+          ),
+          titleMedium: TextStyle(
+            fontSize: 16.0, 
+            fontWeight: FontWeight.w700, 
+            color: Color(0xFF37474F),
+            letterSpacing: 0.1,
+          ),
+          titleSmall: TextStyle(
+            fontSize: 14.0, 
+            fontWeight: FontWeight.w700, 
+            color: Color(0xFF263238),
+            letterSpacing: 0.1,
+          ),
+          bodyLarge: TextStyle(
+            fontSize: 16.0, 
+            fontWeight: FontWeight.w500, 
+            color: Color(0xFF37474F),
+            letterSpacing: 0.15,
+          ),
+          bodyMedium: TextStyle(
+            fontSize: 14.0, 
+            fontWeight: FontWeight.w600, 
+            color: Color(0xFF37474F),
+            letterSpacing: 0.1,
+          ),
+          bodySmall: TextStyle(
+            fontSize: 12.0, 
+            fontWeight: FontWeight.w600, 
+            color: Color(0xFF546E7A),
+            letterSpacing: 0.4,
+          ),
+          labelLarge: TextStyle(
+            fontSize: 14.0, 
+            fontWeight: FontWeight.w700, 
+            color: Color(0xFF37474F),
+            letterSpacing: 0.1,
+          ),
+        ),
+        // Minimal divider styling
+        dividerTheme: const DividerThemeData(
+          color: Color(0xFFECEFF1),
+          thickness: 1,
+          space: 1,
         ),
       ),
       home: StreamBuilder<User?>(
@@ -85,7 +198,7 @@ class MyApp extends StatelessWidget {
             return const Center(child: CircularProgressIndicator());
           }
           if (snapshot.hasData) {
-            return const HomeScreen();
+            return const HomeScreenMinimalistic();
           } else {
             return const LoginScreen();
           }
@@ -94,7 +207,7 @@ class MyApp extends StatelessWidget {
       routes: {
         '/login': (context) => const LoginScreen(),
         '/signup': (context) => const SignupScreen(),
-        '/home': (context) => const HomeScreen(),
+        '/home': (context) => const HomeScreenMinimalistic(),
         '/new_shipment': (context) => const ShipmentInputScreen(),
         '/my_shipments': (context) => const PastShipmentScreen(),
       },

@@ -7,6 +7,7 @@ import 'package:logistics_supply_app/screens/login_screen.dart';
 import 'package:logistics_supply_app/screens/route_selection_screen.dart';
 import 'package:logistics_supply_app/models/shipment.dart';
 import 'package:logistics_supply_app/utils/string_extensions.dart';
+import 'package:logistics_supply_app/utils/currency_formatter.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -20,31 +21,34 @@ class _HomeScreenState extends State<HomeScreen> {
   late final DataService _dataService;
   // removed unused _currentUser
 
+  // Status colors with minimalistic cold tones
   static const Map<String, Color> _statusColors = {
-    'total': Colors.indigo,
-    'pending_options': Colors.orange,
-    'route_found': Colors.green,
-    'mock_route_used': Colors.blueGrey,
-    'simulated_route_used': Colors.blue,
-    'booked': Colors.purple,
-    'cancelled': Colors.red,
+    'total': Color(0xFF37474F),        // Cool dark grey
+    'pending_options': Color(0xFF546E7A), // Muted blue-grey
+    'route_found': Color(0xFF455A64),   // Cool steel blue
+    'mock_route_used': Color(0xFF607D8B), // Cool blue-grey
+    'simulated_route_used': Color(0xFF5D4037), // Cool brown
+    'booked': Color(0xFF388E3C),       // Muted green
+    'cancelled': Color(0xFF78909C),    // Cool grey
   };
 
+  // Professional icons for bulk operations
   static const Map<String, IconData> _statusIcons = {
-    'total': Icons.poll,
-    'pending_options': Icons.hourglass_empty,
-    'route_found': Icons.check_circle,
-    'mock_route_used': Icons.science,
+    'total': Icons.inventory_2_outlined,
+    'pending_options': Icons.pending_actions,
+    'route_found': Icons.route,
+    'mock_route_used': Icons.science_outlined,
     'simulated_route_used': Icons.timeline,
-    'booked': Icons.done_all,
-    'cancelled': Icons.cancel,
+    'booked': Icons.check_circle_outline,
+    'cancelled': Icons.cancel_outlined,
   };
 
+  // Professional transport icons for bulk logistics
   static const Map<String, IconData> _transportModeIcons = {
-    'Road': Icons.local_shipping,
-    'Flight': Icons.flight,
-    'Train': Icons.train,
-    'Seaway': Icons.directions_boat,
+    'Road': Icons.local_shipping_outlined,
+    'Flight': Icons.flight_outlined,
+    'Train': Icons.train_outlined,
+    'Seaway': Icons.directions_boat_outlined,
   };
 
   @override
@@ -76,376 +80,630 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     return Scaffold(
+      backgroundColor: const Color(0xFFF8F9FA), // Clean light background
       appBar: AppBar(
-        title: const Text('Dashboard'),
-        centerTitle: true,
+        title: const Text('Bulk Logistics Dashboard'),
+        centerTitle: false,
         actions: [
-          IconButton(
-            icon: const Icon(Icons.logout),
-            tooltip: 'Logout',
+          // Professional logout button
+          TextButton.icon(
             onPressed: _logout,
+            icon: const Icon(Icons.logout, size: 18, color: Colors.white),
+            label: const Text('Logout', style: TextStyle(color: Colors.white)),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+            ),
           ),
         ],
       ),
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [
-              Theme.of(context).primaryColor.withOpacity(0.8),
-              Theme.of(context).colorScheme.secondary.withOpacity(0.8),
-            ],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-        ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Welcome Message Section
-              Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(15),
-                  gradient: LinearGradient(
-                    colors: [
-                      Theme.of(context).colorScheme.primary.withOpacity(0.9),
-                      Theme.of(context).colorScheme.secondary.withOpacity(0.9),
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.2),
-                      spreadRadius: 2,
-                      blurRadius: 8,
-                      offset: const Offset(0, 4),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(20.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Professional welcome section
+            Container(
+              padding: const EdgeInsets.all(24.0),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFECEFF1)),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF37474F),
+                      borderRadius: BorderRadius.circular(6),
                     ),
-                  ],
-                ),
-                margin: const EdgeInsets.only(bottom: 20),
-                padding: const EdgeInsets.all(20.0),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 30,
-                      backgroundColor: Colors.white.withOpacity(0.2),
+                    child: Center(
                       child: Text(
                         userName.isNotEmpty ? userName[0].toUpperCase() : '?',
-                        style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                            ),
-                      ),
-                    ),
-                    const SizedBox(width: 15),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Hello, $userName!',
-                            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white,
-                                ),
-                          ),
-                          const SizedBox(height: 5),
-                          Text(
-                            'Welcome to your logistics management dashboard.',
-                            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                                  color: Colors.white.withOpacity(0.8),
-                                ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              // Shipment Summary Section
-              Text(
-                'Shipment Summary',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-              ),
-              const SizedBox(height: 15),
-              StreamBuilder<Map<String, int>>(
-                stream: _dataService.getShipmentStatusCounts(userId),
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  if (snapshot.hasError) {
-                    return Text('Error loading summary: ${snapshot.error}', style: const TextStyle(color: Colors.red));
-                  }
-
-                  final counts = snapshot.data ?? {};
-                  final List<String> displayStatuses = [
-                    'total', 'pending_options', 'route_found', 'simulated_route_used', 'booked', 'cancelled'
-                  ];
-
-                  return GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      crossAxisSpacing: 10,
-                      mainAxisSpacing: 10,
-                      childAspectRatio: 1.4,
-                    ),
-                    itemCount: displayStatuses.length,
-                    itemBuilder: (context, index) {
-                      final statusKey = displayStatuses[index];
-                      final count = counts[statusKey] ?? 0;
-                      final String displayText = statusKey.replaceAll('_', ' ').toTitleCase();
-                      final Color cardColor = _statusColors[statusKey] ?? Colors.grey;
-                      final IconData cardIcon = _statusIcons[statusKey] ?? Icons.info_outline;
-
-                      return Card(
-                        elevation: 6,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-                        color: Colors.white,
-                        child: Padding(
-                          padding: const EdgeInsets.all(10.0),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Row(
-                                children: [
-                                  Icon(cardIcon, size: 28, color: cardColor),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      displayText,
-                                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                                            fontWeight: FontWeight.bold,
-                                            color: cardColor,
-                                          ),
-                                      overflow: TextOverflow.ellipsis,
-                                      maxLines: 1,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: Alignment.centerLeft,
-                                child: Text(
-                                  count.toString(),
-                                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                                        fontWeight: FontWeight.bold,
-                                        color: cardColor,
-                                      ),
-                                ),
-                              ),
-                            ],
-                          ),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w500,
                         ),
-                      );
-                    },
-                  );
-                },
-              ),
-              const SizedBox(height: 30),
-
-              // Recent Shipments Section
-              Text(
-                'Recent Shipments',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-              ),
-              const SizedBox(height: 15),
-              StreamBuilder<List<Shipment>>(
-                stream: _dataService.getUserShipments(userId, endDate: DateTime.now()),
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  if (snapshot.hasError) {
-                    return Text('Error loading recent shipments: ${snapshot.error}', style: const TextStyle(color: Colors.red));
-                  }
-
-                  final recentShipments = snapshot.data?.take(3).toList() ?? [];
-
-                  if (recentShipments.isEmpty) {
-                    return Card(
-                      elevation: 4,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-                      child: const Padding(
-                        padding: EdgeInsets.all(20.0),
-                        child: Center(
-                          child: Text('No recent shipments to display.'),
-                        ),
-                      ),
-                    );
-                  }
-
-                  return ListView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: recentShipments.length,
-                    itemBuilder: (context, index) {
-                      final shipment = recentShipments[index];
-                      final statusColor = _statusColors[shipment.status] ?? Colors.grey;
-                      final statusIcon = _statusIcons[shipment.status] ?? Icons.info;
-                      
-                      // Safely get the mode of transport from the first segment.
-                      // If the list is empty, it will default to 'Unknown'.
-                      final String modeOfTransport = shipment.routeSegments.isNotEmpty
-                          ? shipment.routeSegments.first.modeOfTransport
-                          : 'Unknown';
-                      final modeIcon = _transportModeIcons[modeOfTransport] ?? Icons.help_outline;
-
-                      return Card(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        elevation: 6,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-                        color: Colors.white,
-                        child: InkWell(
-                          onTap: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (context) => RouteSelectionScreen(shipment: shipment),
-                              ),
-                            );
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.all(16.0),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Text(
-                                      'ID: ${shipment.id?.substring(0, 6)}...',
-                                      style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: Colors.black87),
-                                    ),
-                                    Row(
-                                      children: [
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                          decoration: BoxDecoration(
-                                            color: Colors.grey.shade200,
-                                            borderRadius: BorderRadius.circular(20),
-                                          ),
-                                          child: Text(
-                                            shipment.shipmentScope,
-                                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.black87),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                          decoration: BoxDecoration(
-                                            color: statusColor.withOpacity(0.15),
-                                            borderRadius: BorderRadius.circular(20),
-                                          ),
-                                          child: Row(
-                                            children: [
-                                              Icon(statusIcon, size: 16, color: statusColor),
-                                              const SizedBox(width: 6),
-                                              Text(
-                                                shipment.status.replaceAll('_', ' ').toCapitalized(),
-                                                style: TextStyle(color: statusColor, fontSize: 12, fontWeight: FontWeight.w600),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                                const Divider(height: 20, thickness: 1, color: Colors.black12),
-                                Row(
-                                  children: [
-                                    Icon(Icons.location_on, size: 20, color: Theme.of(context).primaryColor),
-                                    const SizedBox(width: 8),
-                                    Expanded(child: Text('${shipment.originCountryName} to ${shipment.destinationCountryName}', style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: Colors.black87))),
-                                  ],
-                                ),
-                                const SizedBox(height: 8),
-                                Row(
-                                  children: [
-                                    Icon(modeIcon, size: 20, color: Theme.of(context).primaryColor),
-                                    const SizedBox(width: 8),
-                                    Text('Mode: $modeOfTransport', style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.black87)),
-                                    const SizedBox(width: 20),
-                                    Icon(Icons.calendar_today, size: 20, color: Theme.of(context).primaryColor),
-                                    const SizedBox(width: 8),
-                                    Text(shipment.createdAt.toLocal().toIso8601String().split('T')[0], style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.black87)),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  );
-                },
-              ),
-              const SizedBox(height: 30),
-
-              // Quick Actions Section
-              Text(
-                'Quick Actions',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-              ),
-              const SizedBox(height: 15),
-              Row(
-                children: [
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: () {
-                        Navigator.of(context).pushNamed('/new_shipment');
-                      },
-                      icon: const Icon(Icons.add_circle_outline),
-                      label: const Text('New Shipment'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Theme.of(context).colorScheme.primary,
-                        foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                        padding: const EdgeInsets.symmetric(vertical: 18),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        elevation: 6,
-                        textStyle: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 16),
                   Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: () {
-                        Navigator.of(context).pushNamed('/my_shipments');
-                      },
-                      icon: const Icon(Icons.list_alt),
-                      label: const Text('View All'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Theme.of(context).colorScheme.secondary,
-                        foregroundColor: Theme.of(context).colorScheme.onSecondary,
-                        padding: const EdgeInsets.symmetric(vertical: 18),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        elevation: 6,
-                        textStyle: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Welcome, $userName',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Manage your bulk shipments efficiently',
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 24),
+
+            // Minimalistic Status Grid
+            StreamBuilder<Map<String, int>>(
+              stream: _dataService.getShipmentStatusCounts(userId),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator(
+                    valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF37474F)),
+                  ));
+                }
+                if (snapshot.hasError) {
+                  return Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFECEFF1)),
+                    ),
+                    child: Text(
+                      'Error loading summary: ${snapshot.error}',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: const Color(0xFF78909C),
+                      ),
+                    ),
+                  );
+                }
+
+                final counts = snapshot.data ?? {};
+                final List<String> displayStatuses = [
+                  'total', 'pending_options', 'route_found', 'simulated_route_used', 'booked', 'cancelled'
+                ];
+
+                return GridView.builder(
+                  key: const ValueKey('status_grid'),
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                    childAspectRatio: 2.2,
+                  ),
+                  itemCount: displayStatuses.length,
+                  itemBuilder: (context, index) {
+                    final statusKey = displayStatuses[index];
+                    final count = counts[statusKey] ?? 0;
+                    final String displayText = statusKey.replaceAll('_', ' ').toTitleCase();
+                    final Color cardColor = _statusColors[statusKey] ?? const Color(0xFF78909C);
+                    final IconData cardIcon = _statusIcons[statusKey] ?? Icons.inventory_2_outlined;
+
+                    return Container(
+                      key: ValueKey('status_card_$statusKey'),
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFFECEFF1)),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: cardColor.withOpacity(0.1),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Icon(
+                              cardIcon, 
+                              size: 24, 
+                              color: Colors.white,
+                              shadows: const [
+                                Shadow(
+                                  offset: Offset(1.0, 1.0),
+                                  blurRadius: 2.0,
+                                  color: Colors.black26,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  count.toString(),
+                                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color: cardColor,
+                                  ),
+                                ),
+                                Text(
+                                  displayText,
+                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: const Color(0xFF78909C),
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+            const SizedBox(height: 32),
+
+            // Recent Shipments Section
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Recent Orders',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                TextButton(
+                  onPressed: () {
+                    Navigator.of(context).pushNamed('/my_shipments');
+                  },
+                  child: const Text('View All'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            StreamBuilder<List<Shipment>>(
+              stream: _dataService.getUserShipments(userId, endDate: DateTime.now()),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snapshot.hasError) {
+                  return Text('Error loading recent shipments: ${snapshot.error}', style: const TextStyle(color: Colors.red));
+                }
+
+                final recentShipments = snapshot.data?.take(3).toList() ?? [];
+
+                if (recentShipments.isEmpty) {
+                  return Card(
+                    elevation: 4,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                    child: const Padding(
+                      padding: EdgeInsets.all(20.0),
+                      child: Center(
+                        child: Text('No recent shipments to display.'),
+                      ),
+                    ),
+                  );
+                }
+
+                return ListView.builder(
+                  key: const ValueKey('recent_shipments_list'),
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: recentShipments.length,
+                  itemBuilder: (context, index) {
+                    final shipment = recentShipments[index];
+                    final statusColor = _statusColors[shipment.status] ?? Colors.grey;
+                    final statusIcon = _statusIcons[shipment.status] ?? Icons.info;
+                      
+                    // Safely get the mode of transport from the first segment.
+                    // If the list is empty, it will default to 'Unknown'.
+                    final String modeOfTransport = shipment.routeSegments.isNotEmpty
+                        ? shipment.routeSegments.first.modeOfTransport
+                        : 'Unknown';
+                    final modeIcon = _transportModeIcons[modeOfTransport] ?? Icons.help_outline;
+
+                    return Card(
+                      // CRITICAL: Add stable key for each list item
+                      key: ValueKey('recent_shipment_${shipment.id}'),
+                      margin: const EdgeInsets.only(bottom: 10),
+                      elevation: 6,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                      color: Colors.white,
+                      child: InkWell(
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (context) => RouteSelectionScreen(shipment: shipment),
+                            ),
+                          );
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.all(16.0),
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  // Header row with responsive layout
+                                  constraints.maxWidth < 400 ? 
+                                  // Vertical layout for narrow screens
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'ID: ${shipment.id?.substring(0, 6)}...',
+                                        style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: Colors.black87),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Wrap(
+                                        spacing: 8,
+                                        runSpacing: 4,
+                                        children: [
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                            decoration: BoxDecoration(
+                                              color: Colors.grey.shade200,
+                                              borderRadius: BorderRadius.circular(20),
+                                            ),
+                                            child: Text(
+                                              shipment.shipmentScope,
+                                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.black87),
+                                            ),
+                                          ),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                            decoration: BoxDecoration(
+                                              color: statusColor.withOpacity(0.15),
+                                              borderRadius: BorderRadius.circular(20),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  statusIcon, 
+                                                  size: 16, 
+                                                  color: statusColor,
+                                                  shadows: const [
+                                                    Shadow(
+                                                      offset: Offset(0.5, 0.5),
+                                                      blurRadius: 1.0,
+                                                      color: Colors.black26,
+                                                    ),
+                                                  ],
+                                                ),
+                                                const SizedBox(width: 4),
+                                                Flexible(
+                                                  child: Text(
+                                                    shipment.status.replaceAll('_', ' ').toCapitalized(),
+                                                    style: TextStyle(color: statusColor, fontSize: 11, fontWeight: FontWeight.w600),
+                                                    overflow: TextOverflow.ellipsis,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ) :
+                                  // Horizontal layout for wider screens
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Flexible(
+                                        flex: 2,
+                                        child: Text(
+                                          'ID: ${shipment.id?.substring(0, 6)}...',
+                                          style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: Colors.black87),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        flex: 3,
+                                        child: Wrap(
+                                          spacing: 6,
+                                          runSpacing: 4,
+                                          alignment: WrapAlignment.end,
+                                          children: [
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                              decoration: BoxDecoration(
+                                                color: Colors.grey.shade200,
+                                                borderRadius: BorderRadius.circular(20),
+                                              ),
+                                              child: Text(
+                                                shipment.shipmentScope,
+                                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.black87),
+                                              ),
+                                            ),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                              decoration: BoxDecoration(
+                                                color: statusColor.withOpacity(0.15),
+                                                borderRadius: BorderRadius.circular(20),
+                                              ),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(
+                                                    statusIcon, 
+                                                    size: 18, 
+                                                    color: statusColor,
+                                                    shadows: const [
+                                                      Shadow(
+                                                        offset: Offset(0.5, 0.5),
+                                                        blurRadius: 1.0,
+                                                        color: Colors.black26,
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  const SizedBox(width: 6),
+                                                  Flexible(
+                                                    child: Text(
+                                                      shipment.status.replaceAll('_', ' ').toCapitalized(),
+                                                      style: TextStyle(color: statusColor, fontSize: 12, fontWeight: FontWeight.w600),
+                                                      overflow: TextOverflow.ellipsis,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const Divider(height: 20, thickness: 1, color: Colors.black12),
+                                  // Location row with better text wrapping
+                                  Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Icon(
+                                        Icons.location_on, 
+                                        size: 22, 
+                                        color: Theme.of(context).primaryColor,
+                                        shadows: const [
+                                          Shadow(
+                                            offset: Offset(1.0, 1.0),
+                                            blurRadius: 2.0,
+                                            color: Colors.black26,
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'From: ${shipment.originCountryName}',
+                                              style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.black87, fontWeight: FontWeight.w500),
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              'To: ${shipment.destinationCountryName}',
+                                              style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.black87, fontWeight: FontWeight.w500),
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 8),
+                                  // Mode and date row with responsive layout
+                                  constraints.maxWidth < 400 ?
+                                  // Vertical layout for narrow screens
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Icon(
+                                            modeIcon, 
+                                            size: 20, 
+                                            color: Theme.of(context).primaryColor,
+                                            shadows: const [
+                                              Shadow(
+                                                offset: Offset(1.0, 1.0),
+                                                blurRadius: 2.0,
+                                                color: Colors.black26,
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              'Mode: $modeOfTransport',
+                                              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.black87),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Row(
+                                        children: [
+                                          Icon(
+                                            Icons.calendar_today, 
+                                            size: 20, 
+                                            color: Theme.of(context).primaryColor,
+                                            shadows: const [
+                                              Shadow(
+                                                offset: Offset(1.0, 1.0),
+                                                blurRadius: 2.0,
+                                                color: Colors.black26,
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              shipment.createdAt.toLocal().toIso8601String().split('T')[0],
+                                              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.black87),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ) :
+                                  // Horizontal layout for wider screens
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        modeIcon, 
+                                        size: 22, 
+                                        color: Theme.of(context).primaryColor,
+                                        shadows: const [
+                                          Shadow(
+                                            offset: Offset(1.0, 1.0),
+                                            blurRadius: 2.0,
+                                            color: Colors.black26,
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          'Mode: $modeOfTransport',
+                                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.black87),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Icon(Icons.calendar_today, size: 20, color: Theme.of(context).primaryColor),
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        child: Text(
+                                          shipment.createdAt.toLocal().toIso8601String().split('T')[0],
+                                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.black87),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+            const SizedBox(height: 30),
+
+            // Professional Quick Actions
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Quick Actions',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+          
+            // Updated Quick Actions section with minimalistic design
+            LayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.maxWidth < 450) {
+                  // Stack buttons vertically on narrow screens
+                  return Column(
+                    children: [
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          onPressed: () {
+                            Navigator.of(context).pushNamed('/new_shipment');
+                          },
+                          icon: const Icon(Icons.add_outlined, size: 18),
+                          label: const Text('Create Bulk Order'),
+                          style: ElevatedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.of(context).pushNamed('/my_shipments');
+                          },
+                          icon: const Icon(Icons.inventory_2_outlined, size: 18),
+                          label: const Text('View Orders'),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            side: const BorderSide(color: Color(0xFF37474F)),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                } else {
+                  // Use horizontal layout on wider screens
+                  return Row(
+                    children: [
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: () {
+                            Navigator.of(context).pushNamed('/new_shipment');
+                          },
+                          icon: const Icon(Icons.add_outlined, size: 18),
+                          label: const Text('Create Bulk Order'),
+                          style: ElevatedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.of(context).pushNamed('/my_shipments');
+                          },
+                          icon: const Icon(Icons.inventory_2_outlined, size: 18),
+                          label: const Text('View Orders'),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            side: const BorderSide(color: Color(0xFF37474F)),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                }
+              },
+            ),
+          ],
         ),
       ),
     );

@@ -1,8 +1,8 @@
 import 'dart:async';
-
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:logistics_supply_app/services/auth_service.dart';
-import 'package:logistics_supply_app/screens/home_screen.dart';
+import 'package:logistics_supply_app/screens/home_screen_minimalistic.dart';
 import 'package:logistics_supply_app/screens/signup_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -33,10 +33,14 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 2), (timer) {
-      setState(() {
-        _currentIconIndex = (_currentIconIndex + 1) % _transportIcons.length;
-      });
+    // CRITICAL: Use more efficient timer with reduced frequency to minimize rebuilds
+    _timer = Timer.periodic(const Duration(seconds: 3), (timer) {
+      // Only setState if widget is still mounted to prevent memory leaks
+      if (mounted) {
+        setState(() {
+          _currentIconIndex = (_currentIconIndex + 1) % _transportIcons.length;
+        });
+      }
     });
   }
 
@@ -74,7 +78,7 @@ class _LoginScreenState extends State<LoginScreen> {
         if (user != null) {
           _showMessage('Login successful!');
           Navigator.of(context).pushReplacement(
-            MaterialPageRoute(builder: (context) => const HomeScreen()),
+            MaterialPageRoute(builder: (context) => const HomeScreenMinimalistic()),
           );
         } else {
           _showMessage('Login failed. Please check your credentials.', isError: true);
@@ -148,7 +152,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       Text(
                         'Welcome Back!',
                         style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w700,
                           color: Theme.of(context).primaryColor,
                         ),
                       ),
@@ -157,6 +161,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         'Sign in to manage your shipments',
                         style: Theme.of(context).textTheme.titleMedium?.copyWith(
                           color: Colors.grey.shade600,
+                          fontWeight: FontWeight.w600,
                         ),
                         textAlign: TextAlign.center,
                       ),

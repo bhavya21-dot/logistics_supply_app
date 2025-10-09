@@ -7,7 +7,8 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:flutter_polyline_points/flutter_polyline_points.dart';
 import 'dart:math';
 import 'package:logistics_supply_app/models/route_segment.dart';
-import 'package:logistics_supply_app/utils/string_extensions.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:logistics_supply_app/utils/currency_formatter.dart';
 
 class RouteSelectionScreen extends StatefulWidget {
   final Shipment shipment;
@@ -22,13 +23,16 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
   late final DataService _dataService;
   late Shipment _currentShipment;
   String _selectedRoutePreference = 'Shortest Path';
+  String? _lastDrawnShipmentId;
+  String? _lastDrawnRoutePreference;
 
   GoogleMapController? mapController;
   Set<Marker> _markers = {};
   Set<Polyline> _polylines = {};
 
   bool _isMapReady = false;
-  bool _hasDrawnRoute = false;
+  bool _isDrawingRoute = false;
+  bool _isInitialized = false;
 
   @override
   void initState() {
@@ -36,17 +40,6 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
     _dataService = DataService(appId: DefaultFirebaseOptions.currentPlatform.appId);
     _currentShipment = widget.shipment;
     _selectedRoutePreference = widget.shipment.routePreference ?? 'Shortest Path';
-
-    _dataService.getShipmentStreamWithUserId(widget.shipment.userId, widget.shipment.id!).listen((snapshot) {
-      if (snapshot.exists) {
-        final updatedShipment = Shipment.fromFirestore(snapshot);
-        setState(() {
-          _currentShipment = updatedShipment;
-          _hasDrawnRoute = false;
-        });
-        _drawRouteOnMap();
-      }
-    });
   }
 
   @override
@@ -56,6 +49,7 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
   }
 
   void _showMessage(String message, {bool isError = false}) {
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
@@ -67,11 +61,23 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
   }
 
   Future<void> _updateRoutePreference(String newPreference) async {
+    if (_selectedRoutePreference == newPreference || _isDrawingRoute) return;
+    
+    debugPrint('Updating route preference from $_selectedRoutePreference to $newPreference');
+    
+    // CRITICAL FIX: Update state and trigger UI rebuild for route switching
     setState(() {
       _selectedRoutePreference = newPreference;
-      _hasDrawnRoute = false; // Trigger map redraw
     });
-    _drawRouteOnMap();
+    
+    _lastDrawnRoutePreference = null; // Reset to allow redraw
+    
+    // Trigger immediate redraw
+    Future.delayed(const Duration(milliseconds: 100), () {
+      if (mounted && _isMapReady && !_isDrawingRoute) {
+        _drawRouteOnMap();
+      }
+    });
   }
 
   Future<void> _selectRoute() async {
@@ -108,9 +114,15 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
                 const SizedBox(height: 16),
                 const Text('Pricing Breakdown:', style: TextStyle(fontWeight: FontWeight.bold)),
                 const SizedBox(height: 8),
-                ...selectedSegments.map((segment) {
-                  final index = selectedSegments.indexOf(segment);
-                  return _buildSegmentPriceCard(segment, index, Theme.of(dialogContext).colorScheme.secondary);
+                ...selectedSegments.asMap().entries.map((entry) {
+                  final index = entry.key;
+                  final segment = entry.value;
+                  return _buildSegmentPriceCard(
+                    segment, 
+                    index, 
+                    Theme.of(dialogContext).colorScheme.secondary,
+                    key: ValueKey('segment_price_$index'),
+                  );
                 }).toList(),
                 const Divider(),
                 Row(
@@ -118,7 +130,7 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
                   children: [
                     Text('Total Cost:', style: Theme.of(dialogContext).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
                     Text(
-                      '€${totalCost.toStringAsFixed(2)}',
+                      CurrencyFormatter.formatCost(totalCost, _currentShipment.shipmentScope),
                       style: Theme.of(dialogContext).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.bold,
                         color: Theme.of(dialogContext).primaryColor,
@@ -209,21 +221,40 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
   void _onMapCreated(GoogleMapController controller) {
     debugPrint('Google Map created');
     mapController = controller;
-    setState(() {
-      _isMapReady = true;
-    });
+    // CRITICAL: Avoid setState in map creation - use non-rebuilding state update
+    _isMapReady = true;
 
-    Future.delayed(const Duration(milliseconds: 1000), () {
-      _drawRouteOnMap();
-    });
+    // Set initial camera position to show India center instead of (0,0)
+    controller.animateCamera(
+      CameraUpdate.newCameraPosition(
+        const CameraPosition(
+          target: LatLng(20.5937, 78.9629), // Center of India
+          zoom: 5.0,
+        ),
+      ),
+    );
+
+    // Only draw route if we have initialized data
+    if (_isInitialized) {
+      Future.delayed(const Duration(milliseconds: 1000), () {
+        if (mounted && _isMapReady) {
+          _drawRouteOnMap();
+        }
+      });
+    }
   }
 
   void _drawRouteOnMap() {
-    if (!_isMapReady || mapController == null || _hasDrawnRoute) {
-      debugPrint('Map not ready or route already drawn. Ready: $_isMapReady, Controller: ${mapController != null}, HasDrawn: $_hasDrawnRoute');
+    // Simplified guard conditions - remove complex state checks
+    if (!_isMapReady || 
+        mapController == null || 
+        _isDrawingRoute ||
+        !mounted) {
+      debugPrint('Skipping route draw - basic conditions not met');
       return;
     }
     
+    // Check for route data availability
     final segmentsToDraw = _selectedRoutePreference == 'Safest Path'
         ? _currentShipment.availableRoutes?.safestPath
         : _currentShipment.availableRoutes?.shortestPath;
@@ -233,17 +264,31 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
       return;
     }
 
+    // Skip if already drawn for current preference
+    if (_lastDrawnShipmentId == _currentShipment.id && 
+        _lastDrawnRoutePreference == _selectedRoutePreference) {
+      debugPrint('Route already drawn for current preference');
+      return;
+    }
+
     debugPrint('Drawing route with ${segmentsToDraw.length} segments for $_selectedRoutePreference');
+    
+    // Set drawing state
+    _isDrawingRoute = true;
 
     try {
       _createMarkersAndPolylines(segmentsToDraw);
       _adjustCameraToFitRoute(segmentsToDraw);
 
-      setState(() {
-        _hasDrawnRoute = true;
-      });
+      // Mark this route as drawn
+      _lastDrawnShipmentId = _currentShipment.id;
+      _lastDrawnRoutePreference = _selectedRoutePreference;
+      
     } catch (e) {
       debugPrint('Error drawing route: $e');
+    } finally {
+      // Reset drawing state without setState
+      _isDrawingRoute = false;
     }
   }
 
@@ -267,7 +312,12 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
             Marker(
               markerId: const MarkerId('origin'),
               position: startPoint,
-              infoWindow: InfoWindow(title: 'Origin', snippet: segment.startCountryName),
+              infoWindow: InfoWindow(
+                title: 'Origin', 
+                snippet: segment.startCity != null && segment.startSector != null
+                    ? '${segment.startSector}, ${segment.startCity}'
+                    : segment.startCity ?? segment.startCountryName
+              ),
               icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
             ),
           );
@@ -286,7 +336,12 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
             Marker(
               markerId: const MarkerId('destination'),
               position: endPoint,
-              infoWindow: InfoWindow(title: 'Destination', snippet: segment.endCountryName),
+              infoWindow: InfoWindow(
+                title: 'Destination', 
+                snippet: segment.endCity != null && segment.endSector != null
+                    ? '${segment.endSector}, ${segment.endCity}'
+                    : segment.endCity ?? segment.endCountryName
+              ),
               icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueRed),
             ),
           );
@@ -295,7 +350,12 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
             Marker(
               markerId: MarkerId('waypoint_$i'),
               position: endPoint,
-              infoWindow: InfoWindow(title: 'Waypoint', snippet: segment.endCountryName),
+              infoWindow: InfoWindow(
+                title: 'Waypoint', 
+                snippet: segment.endCity != null && segment.endSector != null
+                    ? '${segment.endSector}, ${segment.endCity}'
+                    : segment.endCity ?? segment.endCountryName
+              ),
               icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueBlue),
             ),
           );
@@ -320,10 +380,9 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
     debugPrint('Created ${newMarkers.length} markers and ${newPolylines.length} polylines');
     debugPrint('Total points: ${allPoints.length}');
 
-    setState(() {
-      _markers = newMarkers;
-      _polylines = newPolylines;
-    });
+    // CRITICAL FIX: Update markers and polylines directly without setState
+    _markers = newMarkers;
+    _polylines = newPolylines;
   }
 
   List<LatLng> _getSegmentPoints(RouteSegment segment) {
@@ -345,8 +404,9 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
       debugPrint('Added straight line for ${segment.startCountryName} -> ${segment.endCountryName}');
     } else {
       try {
-        PolylinePoints polylinePoints = PolylinePoints();
-        List<PointLatLng> decodedPoints = polylinePoints.decodePolyline(segment.routeDescription);
+        final String googleMapsApiKey = dotenv.env['GOOGLE_GEOCODING_API_KEY'] ?? '';
+        PolylinePoints polylinePoints = PolylinePoints(apiKey: googleMapsApiKey);
+        List<PointLatLng> decodedPoints = PolylinePoints.decodePolyline(segment.routeDescription);
         
         for (var point in decodedPoints) {
           points.add(LatLng(point.latitude, point.longitude));
@@ -378,7 +438,7 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
   }
 
   void _adjustCameraToFitRoute(List<RouteSegment> segments) {
-    if (mapController == null || segments.isEmpty) {
+    if (mapController == null || segments.isEmpty || !mounted) {
       return;
     }
 
@@ -386,10 +446,10 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
     for (final seg in segments) {
       final start = seg.startLocation;
       final end = seg.endLocation;
-      if (start.isNotEmpty) {
+      if (start.isNotEmpty && start['latitude'] != null && start['longitude'] != null) {
         positions.add(LatLng(start['latitude']!, start['longitude']!));
       }
-      if (end.isNotEmpty) {
+      if (end.isNotEmpty && end['latitude'] != null && end['longitude'] != null) {
         positions.add(LatLng(end['latitude']!, end['longitude']!));
       }
     }
@@ -412,14 +472,29 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
       northeast: LatLng(maxLat + latPadding, maxLng + lngPadding),
     );
 
-    Future.delayed(const Duration(milliseconds: 500), () {
-      if (mapController != null) {
+    // Delayed camera update without complex state checks
+    Future.delayed(const Duration(milliseconds: 400), () {
+      if (mapController != null && mounted && !_isDrawingRoute) {
         try {
           mapController!.animateCamera(
             CameraUpdate.newLatLngBounds(bounds, 80.0),
           );
+          debugPrint('Camera adjusted to fit route bounds');
         } catch (e) {
           debugPrint('Error with bounds camera update: $e');
+          // Fallback to center point if bounds fail
+          try {
+            final center = LatLng(
+              (minLat + maxLat) / 2,
+              (minLng + maxLng) / 2,
+            );
+            mapController!.animateCamera(
+              CameraUpdate.newLatLngZoom(center, 8.0),
+            );
+            debugPrint('Fallback camera update applied');
+          } catch (fallbackError) {
+            debugPrint('Fallback camera update also failed: $fallbackError');
+          }
         }
       }
     });
@@ -451,19 +526,45 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 20, color: Theme.of(context).primaryColor),
-          const SizedBox(width: 10),
-          Text(
-            title,
-            style: TextStyle(fontWeight: FontWeight.w500, color: Colors.grey.shade600, fontSize: 15),
+          Icon(
+            icon, 
+            size: 22, // Slightly larger for better visibility
+            color: Theme.of(context).colorScheme.primary, // Use primary color scheme
+            shadows: const [
+              Shadow(
+                offset: Offset(1.0, 1.0),
+                blurRadius: 2.0,
+                color: Colors.black26,
+              ),
+            ],
+          ),
+          const SizedBox(width: 8),
+          // CRITICAL: Wrap title in Flexible to prevent overflow
+          Flexible(
+            flex: 2,
+            child: Text(
+              title,
+              style: TextStyle(
+                fontWeight: FontWeight.w600, // Bolder font weight
+                color: Theme.of(context).colorScheme.onSurface, // Better contrast
+                fontSize: 14,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
           const SizedBox(width: 5),
           Expanded(
+            flex: 3,
             child: Text(
               value,
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.bold),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w700, // Even bolder for values
+                fontSize: 14,
+                color: Theme.of(context).colorScheme.onSurface, // Better contrast
+              ),
               overflow: TextOverflow.ellipsis,
-              maxLines: 2,
+              maxLines: 1,
+              textAlign: TextAlign.end,
             ),
           ),
         ],
@@ -471,31 +572,67 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
     );
   }
 
-  Widget _buildSegmentPriceCard(RouteSegment segment, int index, Color color) {
+  Widget _buildSegmentPriceCard(RouteSegment segment, int index, Color color, {Key? key}) {
+    // Enhanced display with sector information if available
+    String startDisplay = segment.startCountryName;
+    String endDisplay = segment.endCountryName;
+    
+    // Use enhanced location data if available
+    if (segment.startCity != null) {
+      startDisplay = segment.startSector != null 
+          ? '${segment.startSector}, ${segment.startCity}' 
+          : segment.startCity!;
+    }
+    if (segment.endCity != null) {
+      endDisplay = segment.endSector != null 
+          ? '${segment.endSector}, ${segment.endCity}' 
+          : segment.endCity!;
+    }
+    
     return Card(
+      key: key,
       elevation: 2,
       margin: const EdgeInsets.symmetric(vertical: 4),
       child: Padding(
         padding: const EdgeInsets.all(12),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Segment ${index + 1}: ${segment.startCountryName} to ${segment.endCountryName}',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Segment ${index + 1}',
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'From: $startDisplay',
+                        style: const TextStyle(fontSize: 14),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        'To: $endDisplay',
+                        style: const TextStyle(fontSize: 14),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Mode: ${segment.modeOfTransport}',
+                        style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 4),
-                  Text('Mode: ${segment.modeOfTransport}'),
-                ],
-              ),
-            ),
-            Text(
-              '€${segment.estimatedCost.toStringAsFixed(2)}',
-              style: TextStyle(fontWeight: FontWeight.bold, color: color),
+                ),
+                Text(
+                  CurrencyFormatter.formatCost(segment.estimatedCost, _currentShipment.shipmentScope),
+                  style: TextStyle(fontWeight: FontWeight.bold, color: color, fontSize: 16),
+                ),
+              ],
             ),
           ],
         ),
@@ -504,6 +641,7 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
   }
 
   Widget _buildRouteOptionCard({
+    Key? key,
     required String title,
     required List<RouteSegment> segments,
     required double totalCost,
@@ -513,6 +651,7 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
     required VoidCallback onTap,
   }) {
     return GestureDetector(
+      key: key,
       onTap: onTap,
       child: Card(
         elevation: isSelected ? 8 : 4,
@@ -528,17 +667,40 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    title,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                  // CRITICAL: Wrap title in Expanded to prevent overflow
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16, // Controlled font size
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                    ),
                   ),
-                  if (isSelected) const Icon(Icons.check_circle, color: Colors.green),
+                  if (isSelected) 
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8.0),
+                      child: Icon(
+                        Icons.check_circle, 
+                        color: Colors.green.shade600,
+                        size: 24,
+                        shadows: const [
+                          Shadow(
+                            offset: Offset(1.0, 1.0),
+                            blurRadius: 2.0,
+                            color: Colors.black26,
+                          ),
+                        ],
+                      ),
+                    ),
                 ],
               ),
               const Divider(),
               _buildInfoRow(context, Icons.map, 'Distance:', _formatDistance(totalDistance)),
               _buildInfoRow(context, Icons.timer, 'Duration:', _formatDuration(totalDuration)),
-              _buildInfoRow(context, Icons.price_change, 'Cost:', '€${totalCost.toStringAsFixed(2)}'),
+              _buildInfoRow(context, Icons.price_change, 'Cost:', CurrencyFormatter.formatCost(totalCost, _currentShipment.shipmentScope)),
             ],
           ),
         ),
@@ -548,28 +710,6 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final shortestPath = _currentShipment.availableRoutes?.shortestPath ?? [];
-    final safestPath = _currentShipment.availableRoutes?.safestPath ?? [];
-    
-    final shortestPathCost = shortestPath.fold(0.0, (sum, seg) => sum + seg.estimatedCost);
-    final safestPathCost = safestPath.fold(0.0, (sum, seg) => sum + seg.estimatedCost);
-    
-    final shortestPathDistance = shortestPath.fold(0.0, (sum, seg) => sum + seg.distance);
-    final safestPathDistance = safestPath.fold(0.0, (sum, seg) => sum + seg.distance);
-    
-    final shortestPathDuration = shortestPath.fold(Duration.zero, (sum, seg) => sum + seg.estimatedDeliveryTime.difference(_currentShipment.createdAt));
-    final safestPathDuration = safestPath.fold(Duration.zero, (sum, seg) => sum + seg.estimatedDeliveryTime.difference(_currentShipment.createdAt));
-
-    final selectedRouteSegments = _selectedRoutePreference == 'Safest Path'
-        ? safestPath
-        : shortestPath;
-
-    final bool isBooked = _currentShipment.status == 'booked';
-    final bool isCancelled = _currentShipment.status == 'cancelled';
-    final bool canSelectRoute = !isBooked && !isCancelled && shortestPath.isNotEmpty;
-    final bool canCancel = isBooked &&
-        _currentShipment.createdAt.add(const Duration(hours: 2)).isAfter(DateTime.now());
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Shipment Details & Route'),
@@ -578,95 +718,190 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
       body: StreamBuilder<DocumentSnapshot>(
         stream: _dataService.getShipmentStreamWithUserId(widget.shipment.userId, widget.shipment.id!),
         builder: (context, snapshot) {
+          // CRITICAL FIX: Provide stable keys and avoid conditional null widgets
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(
+              key: ValueKey('loading_indicator'),
+              child: CircularProgressIndicator(),
+            );
           }
           if (snapshot.hasError) {
-            return Center(child: Text('Error: ${snapshot.error}'));
+            return Center(
+              key: ValueKey('error_display'),
+              child: Text('Error: ${snapshot.error}'),
+            );
           }
           if (!snapshot.hasData || !snapshot.data!.exists) {
-            return const Center(child: Text('Shipment not found.'));
+            return const Center(
+              key: ValueKey('not_found'),
+              child: Text('Shipment not found.'),
+            );
           }
 
-          _currentShipment = Shipment.fromFirestore(snapshot.data!);
+          // Get the current shipment from stream for rendering
+          final streamShipment = Shipment.fromFirestore(snapshot.data!);
+          
+          // CRITICAL FIX: Only update internal state on initialization, never in StreamBuilder
+          if (!_isInitialized) {
+            // Schedule one-time initialization without triggering rebuilds
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && !_isInitialized) {
+                _currentShipment = streamShipment;
+                _selectedRoutePreference = streamShipment.routePreference ?? 'Shortest Path';
+                _isInitialized = true;
+                
+                // Draw initial route after map is ready
+                if (streamShipment.availableRoutes != null) {
+                  Future.delayed(const Duration(milliseconds: 1000), () {
+                    if (mounted && _isMapReady && !_isDrawingRoute) {
+                      _drawRouteOnMap();
+                    }
+                  });
+                }
+              }
+            });
+          }
+          
+          // Use streamShipment directly for all calculations - NO STATE UPDATES HERE
+          final shipmentToRender = streamShipment;
+          final shortestPath = shipmentToRender.availableRoutes?.shortestPath ?? [];
+          final safestPath = shipmentToRender.availableRoutes?.safestPath ?? [];
+          
+          final shortestPathCost = shortestPath.fold(0.0, (sum, seg) => sum + seg.estimatedCost);
+          final safestPathCost = safestPath.fold(0.0, (sum, seg) => sum + seg.estimatedCost);
+          
+          final shortestPathDistance = shortestPath.fold(0.0, (sum, seg) => sum + seg.distance);
+          final safestPathDistance = safestPath.fold(0.0, (sum, seg) => sum + seg.distance);
+          
+          final shortestPathDuration = shortestPath.fold(Duration.zero, (sum, seg) => sum + seg.estimatedDeliveryTime.difference(shipmentToRender.createdAt));
+          final safestPathDuration = safestPath.fold(Duration.zero, (sum, seg) => sum + seg.estimatedDeliveryTime.difference(shipmentToRender.createdAt));
 
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (_isMapReady && !_hasDrawnRoute) {
-              _drawRouteOnMap();
-            }
-          });
+          final bool isBooked = shipmentToRender.status == 'booked';
+          final bool isCancelled = shipmentToRender.status == 'cancelled';
+          final bool canSelectRoute = !isBooked && !isCancelled && shortestPath.isNotEmpty;
+          final bool canCancel = isBooked &&
+              shipmentToRender.createdAt.add(const Duration(hours: 2)).isAfter(DateTime.now());
 
           return SingleChildScrollView(
+            key: const ValueKey('route_content'),
             padding: const EdgeInsets.all(16.0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // CRITICAL: Add stable keys to conditional widgets to prevent flickering
                 if (shortestPath.isNotEmpty && safestPath.isNotEmpty) ...[
-                  const Text('Select a Route Option:', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  const Text(
+                    'Select a Route Option:', 
+                    key: ValueKey('route_options_title'),
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                  ),
                   const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _buildRouteOptionCard(
-                          title: 'Shortest Path',
-                          segments: shortestPath,
-                          totalCost: shortestPathCost,
-                          totalDistance: shortestPathDistance,
-                          totalDuration: shortestPathDuration,
-                          isSelected: _selectedRoutePreference == 'Shortest Path',
-                          onTap: () => _updateRoutePreference('Shortest Path'),
-                        ),
+                  // CRITICAL: Fix overflow by making route cards responsive
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      // Use Column layout on narrow screens to prevent overflow
+                      if (constraints.maxWidth < 600) {
+                        return Column(
+                          children: [
+                            _buildRouteOptionCard(
+                              key: const ValueKey('shortest_path_card'),
+                              title: 'Shortest Path',
+                              segments: shortestPath,
+                              totalCost: shortestPathCost,
+                              totalDistance: shortestPathDistance,
+                              totalDuration: shortestPathDuration,
+                              isSelected: _selectedRoutePreference == 'Shortest Path',
+                              onTap: () => _updateRoutePreference('Shortest Path'),
+                            ),
+                            const SizedBox(height: 10),
+                            _buildRouteOptionCard(
+                              key: const ValueKey('safest_path_card'),
+                              title: 'Safest Path',
+                              segments: safestPath,
+                              totalCost: safestPathCost,
+                              totalDistance: safestPathDistance,
+                              totalDuration: safestPathDuration,
+                              isSelected: _selectedRoutePreference == 'Safest Path',
+                              onTap: () => _updateRoutePreference('Safest Path'),
+                            ),
+                          ],
+                        );
+                      } else {
+                        // Use Row layout on wider screens
+                        return Row(
+                          key: const ValueKey('route_options_row'),
+                          children: [
+                            Expanded(
+                              child: _buildRouteOptionCard(
+                                key: const ValueKey('shortest_path_card'),
+                                title: 'Shortest Path',
+                                segments: shortestPath,
+                                totalCost: shortestPathCost,
+                                totalDistance: shortestPathDistance,
+                                totalDuration: shortestPathDuration,
+                                isSelected: _selectedRoutePreference == 'Shortest Path',
+                                onTap: () => _updateRoutePreference('Shortest Path'),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: _buildRouteOptionCard(
+                                key: const ValueKey('safest_path_card'),
+                                title: 'Safest Path',
+                                segments: safestPath,
+                                totalCost: safestPathCost,
+                                totalDistance: safestPathDistance,
+                                totalDuration: safestPathDuration,
+                                isSelected: _selectedRoutePreference == 'Safest Path',
+                                onTap: () => _updateRoutePreference('Safest Path'),
+                              ),
+                            ),
+                          ],
+                        );
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 20),
+                ] else if (shortestPath.isEmpty && safestPath.isEmpty) ...[
+                  // CRITICAL: Provide feedback when no routes available instead of blank space
+                  const Card(
+                    key: ValueKey('no_routes_card'),
+                    child: Padding(
+                      padding: EdgeInsets.all(16.0),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.info_outline, 
+                            color: Colors.orange,
+                            size: 24,
+                            shadows: [
+                              Shadow(
+                                offset: Offset(1.0, 1.0),
+                                blurRadius: 2.0,
+                                color: Colors.black26,
+                              ),
+                            ],
+                          ),
+                          SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              'Route calculation in progress. Please wait...',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      Expanded(
-                        child: _buildRouteOptionCard(
-                          title: 'Safest Path',
-                          segments: safestPath,
-                          totalCost: safestPathCost,
-                          totalDistance: safestPathDistance,
-                          totalDuration: safestPathDuration,
-                          isSelected: _selectedRoutePreference == 'Safest Path',
-                          onTap: () => _updateRoutePreference('Safest Path'),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                   const SizedBox(height: 20),
                 ],
                 
-                Text(
-                  'Route Map View',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: Theme.of(context).primaryColor,
-                      ),
-                ),
-                const SizedBox(height: 10),
-                Container(
-                  height: 300,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(15),
-                    border: Border.all(color: Theme.of(context).primaryColor, width: 2),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(15),
-                    child: GoogleMap(
-                      key: ValueKey(_currentShipment.id),
-                      initialCameraPosition: const CameraPosition(
-                        target: LatLng(0, 0),
-                        zoom: 2,
-                      ),
-                      onMapCreated: _onMapCreated,
-                      markers: _markers,
-                      polylines: _polylines,
-                      myLocationButtonEnabled: false,
-                      zoomControlsEnabled: true,
-                      mapType: MapType.normal,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                
+                // Shipment Details Card
                 Card(
+                  key: const ValueKey('shipment_details_card'),
                   elevation: 4,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   margin: const EdgeInsets.only(bottom: 20),
@@ -675,36 +910,190 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Shipment Actions', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                        Text(
+                          'Shipment Details',
+                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 18,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                        ),
                         const Divider(height: 20),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: ElevatedButton(
-                                onPressed: canSelectRoute ? _selectRoute : null,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: canSelectRoute ? Theme.of(context).colorScheme.secondary : Colors.grey,
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(vertical: 12),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                ),
-                                child: Text(isBooked ? 'Route Booked' : 'Select This Route'),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: ElevatedButton(
-                                onPressed: canCancel ? _cancelShipment : null,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: canCancel ? Colors.red.shade700 : Colors.grey,
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(vertical: 12),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                ),
-                                child: const Text('Cancel Shipment'),
-                              ),
-                            ),
-                          ],
+                        _buildInfoRow(
+                          context,
+                          Icons.inventory_2,
+                          'Volume:',
+                          '${shipmentToRender.volumeCubicMeters.toStringAsFixed(2)} m³',
+                        ),
+                        _buildInfoRow(
+                          context,
+                          Icons.location_on,
+                          'From:',
+                          shipmentToRender.originCountryName,
+                        ),
+                        _buildInfoRow(
+                          context,
+                          Icons.location_pin,
+                          'To:',
+                          shipmentToRender.destinationCountryName,
+                        ),
+                        _buildInfoRow(
+                          context,
+                          Icons.public,
+                          'Scope:',
+                          shipmentToRender.shipmentScope,
+                        ),
+                        _buildInfoRow(
+                          context,
+                          Icons.info_outline,
+                          'Status:',
+                          shipmentToRender.status.toUpperCase(),
+                        ),
+                        if (shipmentToRender.createdAt != null)
+                          _buildInfoRow(
+                            context,
+                            Icons.schedule,
+                            'Created:',
+                            '${shipmentToRender.createdAt.day}/${shipmentToRender.createdAt.month}/${shipmentToRender.createdAt.year}',
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                
+                Text(
+                  'Route Map View',
+                  key: const ValueKey('map_title'),
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: Theme.of(context).primaryColor,
+                      ),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  key: const ValueKey('map_container'),
+                  height: 300,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(15),
+                    border: Border.all(color: Theme.of(context).primaryColor, width: 2),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(15),
+                    child: GoogleMap(
+                      initialCameraPosition: const CameraPosition(
+                        target: LatLng(20.5937, 78.9629), // Center of India instead of (0,0)
+                        zoom: 5.0,
+                      ),
+                      onMapCreated: _onMapCreated,
+                      markers: _markers,
+                      polylines: _polylines,
+                      myLocationButtonEnabled: false,
+                      zoomControlsEnabled: true,
+                      mapType: MapType.normal,
+                      // Add error handling for map loading failures
+                      onTap: (LatLng position) {
+                        debugPrint('Map tapped at: ${position.latitude}, ${position.longitude}');
+                      },
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                
+                Card(
+                  key: const ValueKey('shipment_actions_card'),
+                  elevation: 4,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  margin: const EdgeInsets.only(bottom: 20),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Shipment Actions', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                        const Divider(height: 20),
+                        // CRITICAL: Make buttons responsive to prevent overflow
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            if (constraints.maxWidth < 400) {
+                              // Stack buttons vertically on very narrow screens
+                              return Column(
+                                children: [
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: ElevatedButton(
+                                      onPressed: canSelectRoute ? _selectRoute : null,
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: canSelectRoute ? Theme.of(context).colorScheme.secondary : Colors.grey,
+                                        foregroundColor: Colors.white,
+                                        padding: const EdgeInsets.symmetric(vertical: 12),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                      ),
+                                      child: Text(
+                                        isBooked ? 'Route Booked' : 'Select This Route',
+                                        style: const TextStyle(fontSize: 14),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: ElevatedButton(
+                                      onPressed: canCancel ? _cancelShipment : null,
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: canCancel ? Colors.red.shade700 : Colors.grey,
+                                        foregroundColor: Colors.white,
+                                        padding: const EdgeInsets.symmetric(vertical: 12),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                      ),
+                                      child: const Text(
+                                        'Cancel Shipment',
+                                        style: TextStyle(fontSize: 14),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              );
+                            } else {
+                              // Use row layout on wider screens
+                              return Row(
+                                children: [
+                                  Expanded(
+                                    child: ElevatedButton(
+                                      onPressed: canSelectRoute ? _selectRoute : null,
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: canSelectRoute ? Theme.of(context).colorScheme.secondary : Colors.grey,
+                                        foregroundColor: Colors.white,
+                                        padding: const EdgeInsets.symmetric(vertical: 12),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                      ),
+                                      child: Text(
+                                        isBooked ? 'Route Booked' : 'Select This Route',
+                                        style: const TextStyle(fontSize: 14),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: ElevatedButton(
+                                      onPressed: canCancel ? _cancelShipment : null,
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: canCancel ? Colors.red.shade700 : Colors.grey,
+                                        foregroundColor: Colors.white,
+                                        padding: const EdgeInsets.symmetric(vertical: 12),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                      ),
+                                      child: const Text(
+                                        'Cancel Shipment',
+                                        style: TextStyle(fontSize: 14),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              );
+                            }
+                          },
                         ),
                       ],
                     ),

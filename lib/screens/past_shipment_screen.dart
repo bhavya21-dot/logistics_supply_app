@@ -5,6 +5,7 @@ import 'package:logistics_supply_app/services/auth_service.dart';
 import 'package:logistics_supply_app/services/data_service.dart';
 import 'package:logistics_supply_app/firebase_options.dart';
 import 'package:logistics_supply_app/screens/route_selection_screen.dart';
+import 'package:logistics_supply_app/utils/currency_formatter.dart';
 // removed unused imports
 
 class PastShipmentScreen extends StatefulWidget {
@@ -57,15 +58,23 @@ class _PastShipmentScreenState extends State<PastShipmentScreen> {
     'Seaway',
   ];
 
+  /* ---------- search listener function ---------- */
+  void _onSearchChanged() {
+    setState(() {
+      _searchQuery = _searchController.text;
+    });
+  }
+
   /* ---------- overrides ---------- */
   @override
   void initState() {
     super.initState();
-    _searchController.addListener(() => setState(() => _searchQuery = _searchController.text));
+    _searchController.addListener(_onSearchChanged);
   }
 
   @override
   void dispose() {
+    _searchController.removeListener(_onSearchChanged);
     _searchController.dispose();
     super.dispose();
   }
@@ -115,6 +124,7 @@ class _PastShipmentScreenState extends State<PastShipmentScreen> {
             Padding(
               padding: const EdgeInsets.all(16),
               child: TextFormField(
+                key: const ValueKey('search_field'),
                 controller: _searchController,
                 decoration: InputDecoration(
                   labelText: 'Search Shipments',
@@ -143,15 +153,26 @@ class _PastShipmentScreenState extends State<PastShipmentScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Filter Shipments',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                      const Text(
+                        'Filter Shipments',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700, 
+                          fontSize: 18,
+                          color: Color(0xFF37474F),
+                        ),
+                      ),
                       DropdownButtonFormField<String>(
                         value: _selectedModeFilter,
                         decoration: const InputDecoration(labelText: 'Filter by Mode'),
                         items: _transportModesForFilter
                             .map((e) => DropdownMenuItem(value: e, child: Text(e)))
                             .toList(),
-                        onChanged: (v) => setState(() => _selectedModeFilter = v),
+                        onChanged: (v) {
+                          // CRITICAL: Only setState if value actually changed to prevent unnecessary rebuilds
+                          if (_selectedModeFilter != v) {
+                            setState(() => _selectedModeFilter = v);
+                          }
+                        },
                       ),
                       const SizedBox(height: 10),
                       Row(
@@ -164,6 +185,10 @@ class _PastShipmentScreenState extends State<PastShipmentScreen> {
                                 _selectedStartDate == null
                                     ? 'Start Date'
                                     : 'Start: ${_selectedStartDate!.toIso8601String().split('T')[0]}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 12,
+                                ),
                               ),
                             ),
                           ),
@@ -176,6 +201,10 @@ class _PastShipmentScreenState extends State<PastShipmentScreen> {
                                 _selectedEndDate == null
                                     ? 'End Date'
                                     : 'End: ${_selectedEndDate!.toIso8601String().split('T')[0]}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 12,
+                                ),
                               ),
                             ),
                           ),
@@ -187,7 +216,13 @@ class _PastShipmentScreenState extends State<PastShipmentScreen> {
                           child: TextButton.icon(
                             onPressed: _clearDateFilters,
                             icon: const Icon(Icons.clear, size: 18),
-                            label: const Text('Clear Dates'),
+                            label: const Text(
+                              'Clear Dates',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                              ),
+                            ),
                           ),
                         ),
                     ],
@@ -198,7 +233,6 @@ class _PastShipmentScreenState extends State<PastShipmentScreen> {
             /* list */
             Expanded(
               child: StreamBuilder<List<Shipment>>(
-                key: ValueKey('${_selectedModeFilter}_${_selectedStartDate}_${_selectedEndDate}_$_searchQuery'),
                 stream: _dataService.getUserShipments(
                   uid,
                   startDate: _selectedStartDate,
@@ -211,7 +245,16 @@ class _PastShipmentScreenState extends State<PastShipmentScreen> {
                     return const Center(child: CircularProgressIndicator());
                   }
                   if (snapshot.hasError) {
-                    return Center(child: Text('Error: ${snapshot.error}'));
+                    return Center(
+                      child: Text(
+                        'Error: ${snapshot.error}',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 14,
+                          color: Color(0xFF78909C),
+                        ),
+                      ),
+                    );
                   }
                   
                   List<Shipment> shipments = snapshot.data ?? [];
@@ -223,13 +266,21 @@ class _PastShipmentScreenState extends State<PastShipmentScreen> {
                         children: [
                           Icon(Icons.inbox, size: 100, color: Colors.grey.shade400),
                           const SizedBox(height: 20),
-                          const Text('No shipments found yet!'),
+                          const Text(
+                            'No shipments found yet!',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 16,
+                              color: Color(0xFF546E7A),
+                            ),
+                          ),
                         ],
                       ),
                     );
                   }
 
                   return ListView.builder(
+                    key: const ValueKey('shipments_list'),
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     itemCount: shipments.length,
                     itemBuilder: (_, i) {
@@ -243,6 +294,8 @@ class _PastShipmentScreenState extends State<PastShipmentScreen> {
                       final statusIcon = _statusIcons[s.status] ?? Icons.info;
                       
                       return Card(
+                        // CRITICAL: Add stable key for each list item to prevent flickering
+                        key: ValueKey('shipment_${s.id}'),
                         margin: const EdgeInsets.only(bottom: 10),
                         child: ListTile(
                           leading: Icon(
@@ -251,16 +304,41 @@ class _PastShipmentScreenState extends State<PastShipmentScreen> {
                           ),
                           title: Text(
                             'ID: ${s.id?.substring(0, 8)}...',
-                            style: const TextStyle(fontWeight: FontWeight.bold),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 16,
+                              color: Color(0xFF37474F),
+                            ),
                           ),
                           subtitle: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('${s.originCountryName} → ${s.destinationCountryName}'),
+                              Text(
+                                '${s.originCountryName} → ${s.destinationCountryName}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 14,
+                                  color: Color(0xFF37474F),
+                                ),
+                              ),
                               const SizedBox(height: 2),
-                              Text('Volume: ${s.volumeCubicMeters} m³'),
+                              Text(
+                                'Volume: ${s.volumeCubicMeters} m³',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                  color: Color(0xFF546E7A),
+                                ),
+                              ),
                               const SizedBox(height: 2),
-                              Text('Modes: $modes'),
+                              Text(
+                                'Modes: $modes',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                  color: Color(0xFF546E7A),
+                                ),
+                              ),
                               const SizedBox(height: 6),
                               Row(
                                 children: [
@@ -272,7 +350,11 @@ class _PastShipmentScreenState extends State<PastShipmentScreen> {
                                     ),
                                     child: Text(
                                       s.shipmentScope,
-                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                      style: const TextStyle(
+                                        fontSize: 12, 
+                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFF37474F),
+                                      ),
                                     ),
                                   ),
                                 ],
