@@ -81,6 +81,7 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
         newSegment.setOrigin(
           previousSegment.destinationCity ?? previousSegment.destinationController.text,
           previousSegment.destinationSector,
+          previousSegment.destinationLandmark,
         );
       }
       _routeSegmentsData.add(newSegment);
@@ -106,17 +107,36 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
       _routeSegmentsData[i].setOrigin(
         previousSegment.destinationCity ?? previousSegment.destinationController.text,
         previousSegment.destinationSector,
+        previousSegment.destinationLandmark,
       );
     }
+    
+    // Force rebuild to update LocationSelectorWidgets
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        setState(() {
+          // This triggers a rebuild with updated values
+        });
+      }
+    });
   }
 
-  void _onDestinationChanged(int segmentIndex, String city, String? sector) {
+  void _onDestinationChanged(int segmentIndex, String city, String? sector, String? landmark) {
     setState(() {
-      _routeSegmentsData[segmentIndex].setDestination(city, sector);
+      _routeSegmentsData[segmentIndex].setDestination(city, sector, landmark);
       
       // Update all subsequent segments' origins
       for (int i = segmentIndex + 1; i < _routeSegmentsData.length; i++) {
-        _routeSegmentsData[i].setOrigin(city, sector);
+        _routeSegmentsData[i].setOrigin(city, sector, landmark);
+      }
+    });
+    
+    // Force rebuild of subsequent segments by using a post-frame callback
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        setState(() {
+          // This triggers a rebuild with updated keys and values
+        });
       }
     });
   }
@@ -310,12 +330,14 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
             
             // Origin Location Selector
             LocationSelectorWidget(
+              key: ValueKey('origin_${_shipmentScope}_$index'),
               initialCity: seg.originCity,
               initialSector: seg.originSector,
+              initialLandmark: seg.originLandmark,
               isIndiaMetros: _shipmentScope == 'India Metros',
               onLocationSelected: (city, sector, landmark) {
                 setState(() {
-                  seg.setOrigin(city, sector);
+                  seg.setOrigin(city, sector, landmark);
                 });
                 if (index == 0) {
                   // If this is the first segment, update all subsequent origins
@@ -330,14 +352,16 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
             
             // Destination Location Selector
             LocationSelectorWidget(
+              key: ValueKey('destination_${_shipmentScope}_$index'),
               initialCity: seg.destinationCity,
               initialSector: seg.destinationSector,
+              initialLandmark: seg.destinationLandmark,
               isIndiaMetros: _shipmentScope == 'India Metros',
               onLocationSelected: (city, sector, landmark) {
                 setState(() {
-                  seg.setDestination(city, sector);
+                  seg.setDestination(city, sector, landmark);
                 });
-                _onDestinationChanged(index, city, sector);
+                _onDestinationChanged(index, city, sector, landmark);
               },
               label: 'Destination Country',
               enabled: true,
@@ -457,11 +481,13 @@ class _SegmentData {
   final TextEditingController originController = TextEditingController();
   final TextEditingController destinationController = TextEditingController();
   
-  // New fields for hierarchical location support
+  // New fields for hierarchical location support with landmarks
   String? originCity;
   String? originSector;
+  String? originLandmark;
   String? destinationCity;
   String? destinationSector;
+  String? destinationLandmark;
   
   // Helper methods to get formatted addresses
   String getOriginAddress() {
@@ -474,17 +500,30 @@ class _SegmentData {
     return IndianMetroSectors.getFormattedAddress(destinationCity!, destinationSector);
   }
   
-  // Set origin with city and sector
-  void setOrigin(String city, String? sector) {
+  // Set origin with city, sector, and landmark
+  void setOrigin(String city, String? sector, String? landmark) {
     originCity = city;
     originSector = sector;
-    originController.text = sector != null ? '$sector, $city' : city;
+    originLandmark = landmark;
+    originController.text = _formatLocationText(city, sector, landmark);
   }
   
-  // Set destination with city and sector
-  void setDestination(String city, String? sector) {
+  // Set destination with city, sector, and landmark
+  void setDestination(String city, String? sector, String? landmark) {
     destinationCity = city;
     destinationSector = sector;
-    destinationController.text = sector != null ? '$sector, $city' : city;
+    destinationLandmark = landmark;
+    destinationController.text = _formatLocationText(city, sector, landmark);
+  }
+  
+  // Helper method to format location text consistently
+  String _formatLocationText(String city, String? sector, String? landmark) {
+    if (landmark != null && sector != null) {
+      return '$landmark, $sector, $city';
+    } else if (sector != null) {
+      return '$sector, $city';
+    } else {
+      return city;
+    }
   }
 }

@@ -1,0 +1,6 @@
+# requirements.txt for Firebase Cloud Functions
+# Add any Python packages your functions depend on here.
+
+firebase-admin
+firebase-functions
+requests

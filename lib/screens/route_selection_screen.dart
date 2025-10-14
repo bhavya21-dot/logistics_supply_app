@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:logistics_supply_app/models/shipment.dart';
 import 'package:logistics_supply_app/services/data_service.dart';
+import 'package:logistics_supply_app/services/notification_service.dart';
+import 'package:logistics_supply_app/services/auth_service.dart';
 import 'package:logistics_supply_app/firebase_options.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -9,6 +11,7 @@ import 'dart:math';
 import 'package:logistics_supply_app/models/route_segment.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:logistics_supply_app/utils/currency_formatter.dart';
+import 'package:flutter/material.dart';
 
 class RouteSelectionScreen extends StatefulWidget {
   final Shipment shipment;
@@ -21,6 +24,8 @@ class RouteSelectionScreen extends StatefulWidget {
 
 class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
   late final DataService _dataService;
+  final NotificationService _notificationService = NotificationService();
+  final AuthService _authService = AuthService();
   late Shipment _currentShipment;
   String _selectedRoutePreference = 'Shortest Path';
   String? _lastDrawnShipmentId;
@@ -165,6 +170,18 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
       );
       try {
         await _dataService.updateShipment(updatedShipment);
+        
+        // Create booking notification
+        final userId = _authService.getCurrentUserId();
+        if (userId != null && _currentShipment.id != null) {
+          await _notificationService.createBookingNotification(
+            userId: userId,
+            shipmentId: _currentShipment.id!,
+            origin: _currentShipment.originCountryName,
+            destination: _currentShipment.destinationCountryName,
+          );
+        }
+        
         _showMessage('Shipment booked successfully!');
         if (mounted) Navigator.of(context).pop();
       } catch (e) {
@@ -180,22 +197,60 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
       return;
     }
 
+    // Check if within 2-hour cancellation window
+    if (_currentShipment.updatedAt == null) {
+      _showMessage('Cannot determine booking time. Please contact support.', isError: true);
+      return;
+    }
+
+    final hoursSinceBooking = DateTime.now().difference(_currentShipment.updatedAt!).inHours;
+    if (hoursSinceBooking >= 2) {
+      _showMessage('Cancellation period has expired. You can only cancel within 2 hours of booking.', isError: true);
+      return;
+    }
+
+    final minutesRemaining = 120 - DateTime.now().difference(_currentShipment.updatedAt!).inMinutes;
+
     final bool? confirm = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (BuildContext dialogContext) {
         return AlertDialog(
           title: const Text('Confirm Cancellation'),
-          content: const Text('Are you sure you want to cancel this shipment? This action cannot be undone.'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Are you sure you want to cancel this shipment?'),
+              const SizedBox(height: 12),
+              Text(
+                'Time remaining for cancellation: $minutesRemaining minutes',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: minutesRemaining < 30 ? Colors.red : Colors.orange,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'This action cannot be undone.',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Colors.grey,
+                  fontStyle: FontStyle.italic,
+                ),
+              ),
+            ],
+          ),
           actions: <Widget>[
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('No'),
+              child: const Text('No, Keep It'),
             ),
             ElevatedButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
               style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-              child: const Text('Yes', style: TextStyle(color: Colors.white)),
+              child: const Text('Yes, Cancel', style: TextStyle(color: Colors.white)),
             ),
           ],
         );
@@ -209,6 +264,18 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
           updatedAt: DateTime.now(),
         );
         await _dataService.updateShipment(updatedShipment);
+        
+        // Create cancellation notification
+        final userId = _authService.getCurrentUserId();
+        if (userId != null && _currentShipment.id != null) {
+          await _notificationService.createCancellationNotification(
+            userId: userId,
+            shipmentId: _currentShipment.id!,
+            origin: _currentShipment.originCountryName,
+            destination: _currentShipment.destinationCountryName,
+          );
+        }
+        
         _showMessage('Shipment cancelled successfully!');
         if (mounted) Navigator.of(context).pop();
       } catch (e) {
@@ -779,8 +846,16 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
           final bool isBooked = shipmentToRender.status == 'booked';
           final bool isCancelled = shipmentToRender.status == 'cancelled';
           final bool canSelectRoute = !isBooked && !isCancelled && shortestPath.isNotEmpty;
-          final bool canCancel = isBooked &&
-              shipmentToRender.createdAt.add(const Duration(hours: 2)).isAfter(DateTime.now());
+          
+          // Check if shipment can be cancelled (booked within last 2 hours)
+          final bool canCancel = isBooked && 
+              shipmentToRender.updatedAt != null &&
+              DateTime.now().difference(shipmentToRender.updatedAt!).inHours < 2;
+          
+          // Calculate remaining cancellation time
+          final int minutesRemaining = canCancel && shipmentToRender.updatedAt != null
+              ? 120 - DateTime.now().difference(shipmentToRender.updatedAt!).inMinutes
+              : 0;
 
           return SingleChildScrollView(
             key: const ValueKey('route_content'),
@@ -1045,9 +1120,11 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
                                         padding: const EdgeInsets.symmetric(vertical: 12),
                                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                                       ),
-                                      child: const Text(
-                                        'Cancel Shipment',
-                                        style: TextStyle(fontSize: 14),
+                                      child: Text(
+                                        canCancel 
+                                            ? 'Cancel Shipment ($minutesRemaining min left)' 
+                                            : 'Cannot Cancel (2hr window expired)',
+                                        style: const TextStyle(fontSize: 14),
                                       ),
                                     ),
                                   ),
@@ -1083,9 +1160,11 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
                                         padding: const EdgeInsets.symmetric(vertical: 12),
                                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                                       ),
-                                      child: const Text(
-                                        'Cancel Shipment',
-                                        style: TextStyle(fontSize: 14),
+                                      child: Text(
+                                        canCancel 
+                                            ? 'Cancel ($minutesRemaining min)' 
+                                            : 'Cannot Cancel',
+                                        style: const TextStyle(fontSize: 14),
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                     ),

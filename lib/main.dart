@@ -6,9 +6,10 @@ import 'package:flutter/rendering.dart';
 import 'package:logistics_supply_app/firebase_options.dart';
 import 'package:logistics_supply_app/screens/login_screen.dart';
 import 'package:logistics_supply_app/screens/signup_screen.dart';
-import 'package:logistics_supply_app/screens/home_screen_minimalistic.dart';
+import 'package:logistics_supply_app/screens/modern_dashboard_screen.dart';
 import 'package:logistics_supply_app/screens/past_shipment_screen.dart';
 import 'package:logistics_supply_app/screens/shipment_input_screen.dart';
+import 'package:logistics_supply_app/screens/alerts_screen.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 void main() async {
@@ -77,7 +78,6 @@ class MyApp extends StatelessWidget {
             ),
           ),
         ),
-        // Minimal input decoration
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
           fillColor: const Color(0xFFF8F9FA),
@@ -198,7 +198,7 @@ class MyApp extends StatelessWidget {
             return const Center(child: CircularProgressIndicator());
           }
           if (snapshot.hasData) {
-            return const HomeScreenMinimalistic();
+            return const ModernDashboardScreen();
           } else {
             return const LoginScreen();
           }
@@ -207,9 +207,10 @@ class MyApp extends StatelessWidget {
       routes: {
         '/login': (context) => const LoginScreen(),
         '/signup': (context) => const SignupScreen(),
-        '/home': (context) => const HomeScreenMinimalistic(),
+        '/home': (context) => const ModernDashboardScreen(),
         '/new_shipment': (context) => const ShipmentInputScreen(),
         '/my_shipments': (context) => const PastShipmentScreen(),
+        '/alerts': (context) => const AlertsScreen(),
       },
     );
   }
