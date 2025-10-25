@@ -1,75 +1,286 @@
-Logistics Supply App
+# Logistics Supply App
 
-A mobile application developed with Flutter for logistics management, designed to streamline the process of requesting and tracking bulk material shipments. This project was developed as a college assignment, demonstrating skills in app development, cloud functions, and API integration.
+[![Flutter](https://img.shields.io/badge/Flutter-%2302569B.svg?style=for-the-badge&logo=Flutter&logoColor=white)](https://flutter.dev/)
+[![Firebase](https://img.shields.io/badge/Firebase-039BE5?style=for-the-badge&logo=Firebase&logoColor=white)](https://firebase.google.com/)
+[![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
+[![Google Maps](https://img.shields.io/badge/Google%20Maps-4285F4?style=for-the-badge&logo=google-maps&logoColor=white)](https://developers.google.com/maps)
 
-Features
-User Authentication: Secure login and registration flows using Firebase Authentication.
+A comprehensive cross-platform logistics management application built with Flutter for creating and tracking bulk material shipments. This project demonstrates advanced mobile development skills with real-time tracking, cloud functions, and API integrations.
 
-Shipment Creation: A user-friendly interface for creating new shipment requests.
+<p align="center">
+  <img src="https://img.shields.io/badge/Android-3DDC84?style=for-the-badge&logo=android&logoColor=white" />
+  <img src="https://img.shields.io/badge/iOS-000000?style=for-the-badge&logo=ios&logoColor=white" />
+  <img src="https://img.shields.io/badge/Windows-0078D6?style=for-the-badge&logo=windows&logoColor=white" />
+  <img src="https://img.shields.io/badge/macOS-000000?style=for-the-badge&logo=macos&logoColor=white" />
+  <img src="https://img.shields.io/badge/Linux-FCC624?style=for-the-badge&logo=linux&logoColor=black" />
+  <img src="https://img.shields.io/badge/Web-4285F4?style=for-the-badge&logo=google-chrome&logoColor=white" />
+</p>
 
-Multi-Segment Routing: The app supports complex, multi-modal logistics routes, allowing users to define a journey with a series of connected segments, each with its own mode of transport.
+## 📋 Table of Contents
 
-Simulated Route Calculation: For non-road modes (Flight, Train, Seaway) or when a Google Maps API key is unavailable, the backend calculates a simulated route with estimated distance and duration.
+- [Features](#features)
+- [Architecture](#architecture)
+- [Tech Stack](#tech-stack)
+- [Screenshots](#screenshots)
+- [Prerequisites](#prerequisites)
+- [Installation](#installation)
+- [Environment Setup](#environment-setup)
+- [Deployment](#deployment)
+- [Project Structure](#project-structure)
+- [API Integrations](#api-integrations)
+- [Cloud Functions](#cloud-functions)
+- [Contributing](#contributing)
+- [License](#license)
 
-Real-time Route Visualization: The app displays shipment routes on an interactive Google Map, showing the entire journey as a single, connected polyline.
+## 🚀 Features
 
-Past Shipments: Users can view a history of all their past and pending shipments.
+### 🔐 User Authentication
+- Secure login and registration using Firebase Authentication
+- Session management and user state persistence
 
-Filtering and Search: Filter shipments by date range, search by origin, destination, or ID, and filter by mode of transport.
+### 📦 Shipment Management
+- Create new shipment requests with detailed cargo information
+- Multi-segment routing with various transport modes (Road, Flight, Train, Seaway)
+- Volume-based pricing calculations
 
-Prerequisites
-To run this project locally, you will need the following:
+### 🛣️ Route Planning & Visualization
+- Interactive Google Maps integration for route visualization
+- Real-time route display with polylines connecting all segments
+- Origin and destination markers with detailed information
 
-Flutter SDK: Flutter Installation Guide
+### 📊 Real-time Tracking
+- Live shipment tracking with simulated vehicle movement
+- Status updates and progress indicators
+- Estimated time of arrival calculations
 
-Firebase CLI: Firebase CLI Installation Guide
+### 📚 Shipment History & Search
+- Comprehensive shipment history with filtering capabilities
+- Search by date range, origin, destination, or shipment ID
+- Filter by transport mode and shipment status
 
-A Firebase Project: Set up a new project on the Firebase Console.
+### 🎨 User Experience
+- Dark/Light theme toggle with persistent preferences
+- Responsive design for all device sizes
+- Minimalistic UI with cold color palette
+- Intuitive navigation and user flows
 
-Google Cloud APIs: Enable the following APIs in your Google Cloud Console:
+### 📍 Location Intelligence
+- Enhanced geocoding for Indian metropolitan areas
+- Landmark integration for precise location selection
+- Sector-based address formatting for major cities
 
-Google Maps Geocoding API
+## 🏗️ Architecture
 
-Google Maps Routes API
+```mermaid
+graph TB
+    A[Flutter Frontend] --> B[Firebase Authentication]
+    A --> C[Firebase Firestore]
+    A --> D[Google Maps APIs]
+    C --> E[Cloud Functions]
+    E --> F[Google Maps APIs]
+    E --> G[Route Calculation Engine]
+    
+    subgraph "Frontend"
+        A
+    end
+    
+    subgraph "Backend Services"
+        B
+        C
+        D
+    end
+    
+    subgraph "Cloud Functions"
+        E
+        F
+        G
+    end
+```
 
-API Keys: You will need a Google Geocoding API Key and a Google Routes API Key.
+## 🛠️ Tech Stack
 
-.env file: A .env file in your project's root directory to store your API keys.
+### Frontend
+- **[Flutter](https://flutter.dev/)** - Cross-platform mobile development framework
+- **[Dart](https://dart.dev/)** - Programming language
+- **[Google Maps SDK](https://developers.google.com/maps/documentation)** - Map visualization
+- **[Provider](https://pub.dev/packages/provider)** - State management
 
-Installation
-Clone the repository:
+### Backend
+- **[Firebase](https://firebase.google.com/)** - Authentication and database
+- **[Cloud Firestore](https://firebase.google.com/products/firestore)** - NoSQL database
+- **[Firebase Cloud Functions](https://firebase.google.com/products/functions)** - Serverless functions
 
-git clone [your-repo-url]
-cd logistics-supply-app
+### Cloud Functions
+- **[Python 3.13](https://www.python.org/)** - Backend logic implementation
+- **Google Maps Geocoding API** - Address to coordinates conversion
+- **Google Maps Routes API** - Route calculation and optimization
 
-Install Flutter dependencies:
+## 📸 Screenshots
 
-flutter pub get
+> _Screenshots will be added here to showcase the app's UI_
 
-Set up Firebase:
+## 📋 Prerequisites
 
-Connect your Flutter app to your Firebase project using the Firebase CLI.
+Before you begin, ensure you have met the following requirements:
 
-Enable Firebase Authentication and Firestore.
+- **Flutter SDK** (3.8.1 or higher) - [Installation Guide](https://flutter.dev/docs/get-started/install)
+- **Firebase CLI** - [Installation Guide](https://firebase.google.com/docs/cli)
+- **Google Cloud Account** with billing enabled
+- **Git** - [Installation Guide](https://git-scm.com/book/en/v2/Getting-Started-Installing-Git)
 
-Configure API keys:
+## 🚀 Installation
 
-Create a .env file in the root of your project.
+1. **Clone the repository**
+   ```bash
+   git clone [your-repo-url]
+   cd logistics-supply-app
+   ```
 
-Add your Google API keys to the file:
+2. **Install Flutter dependencies**
+   ```bash
+   flutter pub get
+   ```
 
-GOOGLE_GEOCODING_API_KEY=your_geocoding_api_key
-GOOGLE_ROUTES_API_KEY=your_routes_api_key
+3. **Set up platform-specific configurations**
+   ```bash
+   flutter create --org com.example --project-name logistics_supply_app .
+   ```
 
-Deploy the Cloud Function:
+## 🔧 Environment Setup
 
-Navigate to your functions directory.
+1. **Create Firebase Project**
+   - Go to [Firebase Console](https://console.firebase.google.com/)
+   - Create a new project
+   - Enable Authentication and Firestore
 
-Set the environment variables for your Cloud Function.
+2. **Configure Firebase in App**
+   - Download `google-services.json` for Android
+   - Download `GoogleService-Info.plist` for iOS
+   - Place files in respective platform directories
 
-  firebase functions:config:set GOOGLE_GEOCODING_API_KEY="your_geocoding_api_key" GOOGLE_ROUTES_API_KEY="your_routes_api_key"
-  firebase deploy --only functions
+3. **Enable Google Cloud APIs**
+   - Enable Google Maps Geocoding API
+   - Enable Google Maps Routes API
 
-Run the app:
+4. **Create Environment File**
+   Create a `.env` file in the project root:
+   ```env
+   GOOGLE_GEOCODING_API_KEY=your_geocoding_api_key_here
+   GOOGLE_ROUTES_API_KEY=your_routes_api_key_here
+   ```
 
-flutter run
+## ☁️ Deployment
+
+### Frontend Deployment
+```bash
+# Build for release
+flutter build apk --release      # Android
+flutter build ios --release      # iOS
+flutter build web                # Web
+```
+
+### Cloud Functions Deployment
+```bash
+# Navigate to functions directory
+cd cloud_function(Python)
+
+# Set environment variables
+firebase functions:config:set \
+  GOOGLE_GEOCODING_API_KEY="your_geocoding_api_key" \
+  GOOGLE_ROUTES_API_KEY="your_routes_api_key"
+
+# Deploy functions
+firebase deploy --only functions
+```
+
+## 📁 Project Structure
+
+```
+lib/
+├── models/                 # Data models and entities
+│   ├── notification.dart
+│   ├── route_segment.dart
+│   ├── shipment.dart
+│   └── user_profile.dart
+├── screens/                # UI screens and pages
+│   ├── alerts_screen.dart
+│   ├── analytics_dashboard_screen.dart
+│   ├── live_tracking_screen.dart
+│   ├── login_screen.dart
+│   ├── modern_dashboard_screen.dart
+│   ├── past_shipment_screen.dart
+│   ├── profile_screen.dart
+│   ├── route_selection_screen.dart
+│   ├── shipment_details_screen.dart
+│   ├── shipment_input_screen.dart
+│   └── signup_screen.dart
+├── services/               # Business logic and API services
+│   ├── auth_service.dart
+│   ├── data_service.dart
+│   ├── geo_coding_services.dart
+│   ├── notification_listener_service.dart
+│   ├── notification_service.dart
+│   ├── theme_provider.dart
+│   └── user_profile_service.dart
+├── utils/                  # Utility functions and helpers
+│   ├── currency_formatter.dart
+│   ├── indian_metro_sectors.dart
+│   └── string_extensions.dart
+├── widgets/                # Reusable UI components
+│   └── location_selector_widget.dart
+├── firebase_options.dart
+└── main.dart
+
+cloud_function(Python)/
+├── main.py                 # Cloud functions implementation
+├── requirements.txt        # Python dependencies
+└── firebase.json           # Firebase configuration
+```
+
+## 🔌 API Integrations
+
+### Google Maps APIs
+- **Geocoding API**: Converts addresses to geographic coordinates
+- **Routes API**: Calculates optimal routes and provides distance/duration estimates
+
+### Firebase Services
+- **Authentication**: User registration, login, and session management
+- **Firestore**: Real-time database for storing shipments, users, and notifications
+
+## ⚙️ Cloud Functions
+
+The backend logic is implemented using Firebase Cloud Functions in Python:
+
+### Key Functions
+- **Shipment Processing**: Handles new shipment creation and route calculation
+- **Notification Generation**: Creates alerts for shipment status changes
+- **Route Optimization**: Calculates optimal multi-segment routes
+
+### Environment Configuration
+```bash
+firebase functions:config:set \
+  GOOGLE_GEOCODING_API_KEY="your_api_key" \
+  GOOGLE_ROUTES_API_KEY="your_api_key"
+```
+
+## 🤝 Contributing
+
+Contributions are welcome! Here's how you can contribute:
+
+1. Fork the repository
+2. Create a feature branch: `git checkout -b feature/AmazingFeature`
+3. Commit your changes: `git commit -m 'Add some AmazingFeature'`
+4. Push to the branch: `git push origin feature/AmazingFeature`
+5. Open a pull request
+
+Please ensure your code follows the existing style and includes appropriate tests.
+
+## 📄 License
+
+This project was developed as a college assignment and is intended for educational purposes. All rights reserved.
+
+---
+
+<p align="center">
+  Made with ❤️ for logistics management
+</p>
