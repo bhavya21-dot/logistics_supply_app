@@ -9,7 +9,9 @@ import 'package:logistics_supply_app/utils/currency_formatter.dart';
 // removed unused imports
 
 class PastShipmentScreen extends StatefulWidget {
-  const PastShipmentScreen({super.key});
+  final String? statusFilter;
+  
+  const PastShipmentScreen({super.key, this.statusFilter});
 
   @override
   State<PastShipmentScreen> createState() => _PastShipmentScreenState();
@@ -26,6 +28,7 @@ class _PastShipmentScreenState extends State<PastShipmentScreen> {
   DateTime? _selectedEndDate;
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
+  String? _statusFilter;
 
   /* ---------- UI helpers ---------- */
   static const Map<String, Color> _statusColors = {
@@ -70,6 +73,7 @@ class _PastShipmentScreenState extends State<PastShipmentScreen> {
   void initState() {
     super.initState();
     _searchController.addListener(_onSearchChanged);
+    _statusFilter = widget.statusFilter;
   }
 
   @override
@@ -239,6 +243,7 @@ class _PastShipmentScreenState extends State<PastShipmentScreen> {
                   endDate: _selectedEndDate,
                   modeOfTransport: _selectedModeFilter,
                   searchQuery: _searchQuery,
+                  status: _statusFilter,
                 ),
                 builder: (context, snapshot) {
                   if (snapshot.connectionState == ConnectionState.waiting) {

@@ -48,6 +48,38 @@ class NotificationService {
     });
   }
 
+  // Get only recent notifications for a user (within 7 days)
+  Stream<List<AppNotification>> getRecentUserNotifications(String userId, {int days = 7}) {
+    print('NotificationService: Setting up stream for recent notifications for userId: $userId');
+    return _firestore
+        .collection(_collectionName)
+        .where('userId', isEqualTo: userId)
+        .snapshots()
+        .map((snapshot) {
+      final cutoffDate = DateTime.now().subtract(Duration(days: days));
+      
+      print('NotificationService: Stream received ${snapshot.docs.length} documents');
+      final notifications = snapshot.docs
+          .map((doc) {
+            try {
+              return AppNotification.fromMap(doc.data(), doc.id);
+            } catch (e) {
+              print('Error parsing notification ${doc.id}: $e');
+              return null;
+            }
+          })
+          .where((notif) => notif != null && notif.timestamp.isAfter(cutoffDate))
+          .cast<AppNotification>()
+          .toList();
+      
+      // Sort in memory instead of using Firestore orderBy
+      notifications.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+      
+      print('NotificationService: Parsed ${notifications.length} recent notifications');
+      return notifications;
+    });
+  }
+
   // Get unread notification count
   Stream<int> getUnreadNotificationCount(String userId) {
     return _firestore
@@ -109,6 +141,59 @@ class NotificationService {
       await _firestore.collection(_collectionName).doc(notificationId).delete();
     } catch (e) {
       print('Error deleting notification: $e');
+      rethrow;
+    }
+  }
+
+  // Delete all notifications for a user
+  Future<void> deleteAllNotifications(String userId) async {
+    try {
+      final notifications = await _firestore
+          .collection(_collectionName)
+          .where('userId', isEqualTo: userId)
+          .get();
+
+      final batch = _firestore.batch();
+      for (var doc in notifications.docs) {
+        batch.delete(doc.reference);
+      }
+
+      await batch.commit();
+      print('NotificationService: Deleted all notifications for $userId');
+    } catch (e) {
+      print('Error deleting all notifications: $e');
+      rethrow;
+    }
+  }
+
+  // Delete old notifications (older than specified days)
+  Future<void> deleteOldNotifications(String userId, {int daysOld = 30}) async {
+    try {
+      final cutoffDate = DateTime.now().subtract(Duration(days: daysOld));
+      
+      final notifications = await _firestore
+          .collection(_collectionName)
+          .where('userId', isEqualTo: userId)
+          .get();
+
+      final batch = _firestore.batch();
+      int deletedCount = 0;
+      
+      for (var doc in notifications.docs) {
+        final data = doc.data();
+        final timestamp = (data['timestamp'] as Timestamp?)?.toDate();
+        
+        // Delete if timestamp is older than cutoff date
+        if (timestamp != null && timestamp.isBefore(cutoffDate)) {
+          batch.delete(doc.reference);
+          deletedCount++;
+        }
+      }
+
+      await batch.commit();
+      print('NotificationService: Deleted $deletedCount old notifications for $userId');
+    } catch (e) {
+      print('Error deleting old notifications: $e');
       rethrow;
     }
   }

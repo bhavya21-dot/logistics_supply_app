@@ -294,6 +294,12 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
       value: seg.modeOfTransport,
       decoration: InputDecoration(
         labelText: 'Mode of Transport',
+        hintText: 'Select transport mode',
+        hintStyle: TextStyle(
+          color: Theme.of(context).brightness == Brightness.light
+              ? Colors.grey.shade700 // Darker hint text for light theme
+              : Colors.grey.shade400, // Lighter hint text for dark theme
+        ),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         prefixIcon: seg.modeOfTransport != null ? Icon(_transportModeIcons[seg.modeOfTransport]) : null,
         filled: true,
@@ -320,9 +326,12 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
               children: [
                 Text('Segment ${index + 1}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                 if (_routeSegmentsData.length > 1)
-                  IconButton(
-                    icon: const Icon(Icons.delete, color: Colors.red),
-                    onPressed: () => _removeSegment(index),
+                  Tooltip(
+                    message: 'Remove this segment',
+                    child: IconButton(
+                      icon: const Icon(Icons.delete, color: Colors.red),
+                      onPressed: () => _removeSegment(index),
+                    ),
                   ),
               ],
             ),
@@ -345,6 +354,7 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
                 }
               },
               label: 'Origin Country',
+              hintText: 'Enter origin location',
               enabled: index == 0, // Only first segment can change origin
             ),
             
@@ -364,6 +374,7 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
                 _onDestinationChanged(index, city, sector, landmark);
               },
               label: 'Destination Country',
+              hintText: 'Enter destination location',
               enabled: true,
             ),
             
@@ -391,10 +402,16 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
                       value: _shipmentScope,
                       decoration: InputDecoration(
                         labelText: 'Shipment Scope',
+                        hintText: 'Select shipment scope',
+                        hintStyle: TextStyle(
+                          color: Theme.of(context).brightness == Brightness.light
+                              ? Colors.grey.shade700 // Darker hint text for light theme
+                              : Colors.grey.shade400, // Lighter hint text for dark theme
+                        ),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                         prefixIcon: const Icon(Icons.public),
                         filled: true,
-                        fillColor: Colors.white,
+                        fillColor: Colors.grey.shade50,
                       ),
                       items: const [
                         DropdownMenuItem(value: 'Global', child: Text('Global')),
@@ -418,9 +435,18 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
                     const SizedBox(height: 16),
                     TextFormField(
                       controller: _shipmentVolumeController,
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         labelText: 'Volume (m³)',
-                        prefixIcon: Icon(Icons.square_foot),
+                        hintText: 'Enter volume in cubic meters',
+                        hintStyle: TextStyle(
+                          color: Theme.of(context).brightness == Brightness.light
+                              ? Colors.grey.shade700 // Darker hint text for light theme
+                              : Colors.grey.shade400, // Lighter hint text for dark theme
+                        ),
+                        prefixIcon: const Icon(Icons.square_foot),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        filled: true,
+                        fillColor: Colors.grey.shade50,
                       ),
                       keyboardType: TextInputType.number,
                       validator: (v) => v == null || v.isEmpty ? 'Required' : null,
@@ -430,10 +456,16 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
                       value: _selectedRoutePreference,
                       decoration: InputDecoration(
                         labelText: 'Route Preference',
+                        hintText: 'Select route preference',
+                        hintStyle: TextStyle(
+                          color: Theme.of(context).brightness == Brightness.light
+                              ? Colors.grey.shade700 // Darker hint text for light theme
+                              : Colors.grey.shade400, // Lighter hint text for dark theme
+                        ),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                         prefixIcon: const Icon(Icons.alt_route),
                         filled: true,
-                        fillColor: Colors.white,
+                        fillColor: Colors.grey.shade50,
                       ),
                       items: _routePreferences.map((String preference) {
                         return DropdownMenuItem<String>(
@@ -455,17 +487,23 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
                       itemBuilder: (_, i) => _buildSegmentCard(_routeSegmentsData[i], i),
                     ),
                     const SizedBox(height: 16),
-                    ElevatedButton.icon(
-                      onPressed: _addSegment,
-                      icon: const Icon(Icons.add),
-                      label: const Text('Add Segment'),
+                    Tooltip(
+                      message: 'Add another segment to your route',
+                      child: ElevatedButton.icon(
+                        onPressed: _addSegment,
+                        icon: const Icon(Icons.add),
+                        label: const Text('Add Segment'),
+                      ),
                     ),
                     const SizedBox(height: 24),
                     SizedBox(
                       width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: _submitShipmentRequest,
-                        child: const Text('Create Shipment'),
+                      child: Tooltip(
+                        message: 'Submit your shipment request',
+                        child: ElevatedButton(
+                          onPressed: _submitShipmentRequest,
+                          child: const Text('Create Shipment'),
+                        ),
                       ),
                     ),
                   ],

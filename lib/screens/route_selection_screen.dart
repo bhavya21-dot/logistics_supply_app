@@ -301,14 +301,12 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
       ),
     );
 
-    // Only draw route if we have initialized data
-    if (_isInitialized) {
-      Future.delayed(const Duration(milliseconds: 1000), () {
-        if (mounted && _isMapReady) {
-          _drawRouteOnMap();
-        }
-      });
-    }
+    // Draw route immediately after map is created
+    Future.delayed(const Duration(milliseconds: 500), () {
+      if (mounted && _isMapReady) {
+        _drawRouteOnMap();
+      }
+    });
   }
 
   void _drawRouteOnMap() {
@@ -1048,6 +1046,7 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
                 Container(
                   key: const ValueKey('map_container'),
                   height: 300,
+                  width: double.infinity, // Ensure full width
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(15),
                     border: Border.all(color: Theme.of(context).primaryColor, width: 2),
@@ -1055,6 +1054,7 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(15),
                     child: GoogleMap(
+                      key: const ValueKey('google_map_widget'), // Add key for better widget management
                       initialCameraPosition: const CameraPosition(
                         target: LatLng(20.5937, 78.9629), // Center of India instead of (0,0)
                         zoom: 5.0,

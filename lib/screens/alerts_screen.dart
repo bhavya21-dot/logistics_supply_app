@@ -75,6 +75,21 @@ class _AlertsScreenState extends State<AlertsScreen> {
     }
   }
 
+  Future<void> _clearAllNotifications() async {
+    final userId = _authService.getCurrentUserId();
+    if (userId != null) {
+      await _notificationService.deleteAllNotifications(userId);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('All notifications cleared'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
+    }
+  }
+
   Color _getNotificationColor(String type) {
     switch (type) {
       case 'booking':
@@ -132,11 +147,13 @@ class _AlertsScreenState extends State<AlertsScreen> {
         ),
         actions: [
           // Test notification button (for debugging)
-          IconButton(
-            icon: Icon(Icons.bug_report, color: darkGray),
+          Tooltip(
+            message: 'Create test notification (debug)',
+            child: IconButton(
+              icon: Icon(Icons.bug_report, color: darkGray),
             onPressed: () async {
               try {
-                print('Creating test notification...');
+                // Creating test notification...
                 await _notificationService.createNotification(
                   AppNotification(
                     userId: userId,
@@ -146,21 +163,22 @@ class _AlertsScreenState extends State<AlertsScreen> {
                     timestamp: DateTime.now(),
                   ),
                 );
-                print('Test notification created!');
+                // Test notification created!
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(content: Text('Test notification created!')),
                   );
                 }
               } catch (e) {
-                print('Error creating test notification: $e');
+                // Error creating test notification: $e
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(content: Text('Error: $e')),
                   );
                 }
               }
-            },
+              },
+            ),
           ),
           StreamBuilder<int>(
             stream: _notificationService.getUnreadNotificationCount(userId),
@@ -168,34 +186,41 @@ class _AlertsScreenState extends State<AlertsScreen> {
               final unreadCount = snapshot.data ?? 0;
               if (unreadCount == 0) return const SizedBox.shrink();
               
-              return TextButton(
-                onPressed: _markAllAsRead,
-                child: Text(
-                  'Mark all read',
-                  style: TextStyle(
-                    color: primaryOrange,
-                    fontWeight: FontWeight.w600,
+              return Tooltip(
+                message: 'Mark all notifications as read',
+                child: TextButton(
+                  onPressed: _markAllAsRead,
+                  child: Text(
+                    'Mark all read',
+                    style: TextStyle(
+                      color: primaryOrange,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               );
             },
           ),
+          Tooltip(
+            message: 'Clear all notifications',
+            child: IconButton(
+              icon: Icon(Icons.delete_sweep, color: darkGray),
+              onPressed: _clearAllNotifications,
+            ),
+          ),
           const SizedBox(width: 8),
         ],
       ),
       body: StreamBuilder<List<AppNotification>>(
-        stream: _notificationService.getUserNotifications(userId),
+        stream: _notificationService.getRecentUserNotifications(userId, days: 7), // Show only recent notifications
         builder: (context, snapshot) {
-          print('AlertsScreen: StreamBuilder state: ${snapshot.connectionState}');
-          print('AlertsScreen: Has data: ${snapshot.hasData}, Data count: ${snapshot.data?.length ?? 0}');
-          print('AlertsScreen: Has error: ${snapshot.hasError}, Error: ${snapshot.error}');
+          // Debug logs removed for production
           
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
           }
 
           final notifications = snapshot.data ?? [];
-          print('AlertsScreen: Displaying ${notifications.length} notifications');
 
           if (notifications.isEmpty) {
             return _buildEmptyState();
@@ -222,7 +247,7 @@ class _AlertsScreenState extends State<AlertsScreen> {
           Icon(
             Icons.notifications_none,
             size: 80,
-            color: mediumGray.withOpacity(0.5),
+            color: mediumGray.withValues(alpha: 0.5),
           ),
           const SizedBox(height: 16),
           Text(
@@ -238,7 +263,7 @@ class _AlertsScreenState extends State<AlertsScreen> {
             'We\'ll notify you when something happens',
             style: TextStyle(
               fontSize: 14,
-              color: mediumGray.withOpacity(0.7),
+              color: mediumGray.withValues(alpha: 0.7),
             ),
           ),
         ],
@@ -276,14 +301,14 @@ class _AlertsScreenState extends State<AlertsScreen> {
           decoration: BoxDecoration(
             color: notification.isRead 
                 ? Colors.white 
-                : color.withOpacity(0.05),
+                : color.withValues(alpha: 0.05),
             borderRadius: BorderRadius.circular(16),
             border: notification.isRead 
                 ? null 
-                : Border.all(color: color.withOpacity(0.2), width: 1),
+                : Border.all(color: color.withValues(alpha: 0.2), width: 1),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.05),
+                color: Colors.black.withValues(alpha: 0.05),
                 blurRadius: 10,
                 offset: const Offset(0, 2),
               ),
@@ -295,7 +320,7 @@ class _AlertsScreenState extends State<AlertsScreen> {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: color.withOpacity(0.1),
+                  color: color.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(icon, color: color, size: 24),
@@ -344,7 +369,7 @@ class _AlertsScreenState extends State<AlertsScreen> {
                       timeago.format(notification.timestamp),
                       style: TextStyle(
                         fontSize: 11,
-                        color: mediumGray.withOpacity(0.7),
+                        color: mediumGray.withValues(alpha: 0.7),
                       ),
                     ),
                   ],
@@ -353,7 +378,7 @@ class _AlertsScreenState extends State<AlertsScreen> {
               const SizedBox(width: 8),
               Icon(
                 Icons.chevron_right,
-                color: mediumGray.withOpacity(0.5),
+                color: mediumGray.withValues(alpha: 0.5),
                 size: 20,
               ),
             ],

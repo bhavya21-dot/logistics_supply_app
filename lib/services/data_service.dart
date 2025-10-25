@@ -60,6 +60,7 @@ class DataService {
       DateTime? endDate,
       String? modeOfTransport,
       String? searchQuery,
+      String? status,
       }) {
     Query<Map<String, dynamic>> query = _getUserShipmentsCollection(userId);
 
@@ -92,6 +93,12 @@ class DataService {
                  (shipment.id?.toLowerCase().contains(lowerCaseQuery) ?? false);
         }).toList();
       }
+      
+      // In-memory filtering for status
+      if (status != null && status.isNotEmpty) {
+        shipments = shipments.where((shipment) => shipment.status == status).toList();
+      }
+      
       return shipments;
     });
   }

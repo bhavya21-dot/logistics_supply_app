@@ -8,11 +8,19 @@ class NotificationListenerService {
   final NotificationService _notificationService = NotificationService();
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   StreamSubscription? _shipmentSubscription;
-  final Set<String> _processedShipments = {};
+  final Map<String, DateTime> _processedNotifications = {};
+  DateTime _lastCleanup = DateTime.now();
 
   // Start listening for shipment status changes
   void startListening(String userId, String appId) {
     _shipmentSubscription?.cancel();
+    
+    // Clean up old processed notifications if it's been more than 10 minutes
+    final now = DateTime.now();
+    if (now.difference(_lastCleanup).inMinutes > 10) {
+      _cleanupProcessedNotifications();
+      _lastCleanup = now;
+    }
     
     _shipmentSubscription = _firestore
         .collection('artifacts')
@@ -46,9 +54,11 @@ class NotificationListenerService {
       // Create unique identifier for this shipment + status combination
       final notificationKey = '${shipmentId}_$status';
       
-      // Skip if we've already processed this notification
-      if (_processedShipments.contains(notificationKey)) {
-        print('NotificationListener: Already processed $notificationKey');
+      // Check if we've recently processed this notification (within last 5 minutes)
+      final lastProcessed = _processedNotifications[notificationKey];
+      if (lastProcessed != null && 
+          DateTime.now().difference(lastProcessed).inMinutes < 5) {
+        print('NotificationListener: Recently processed $notificationKey, skipping');
         return;
       }
       
@@ -62,14 +72,49 @@ class NotificationListenerService {
           destination: destinationName,
         ).then((_) {
           print('NotificationListener: Route_found notification created successfully');
+          // Mark as processed
+          _processedNotifications[notificationKey] = DateTime.now();
         }).catchError((error) {
           print('NotificationListener: Error creating notification: $error');
         });
-        _processedShipments.add(notificationKey);
+      } else if (status == 'booked') {
+        print('NotificationListener: Creating booking notification for $shipmentId');
+        _notificationService.createBookingNotification(
+          userId: userId,
+          shipmentId: shipmentId,
+          origin: originName,
+          destination: destinationName,
+        ).then((_) {
+          print('NotificationListener: Booking notification created successfully');
+          // Mark as processed
+          _processedNotifications[notificationKey] = DateTime.now();
+        }).catchError((error) {
+          print('NotificationListener: Error creating notification: $error');
+        });
+      } else if (status == 'cancelled') {
+        print('NotificationListener: Creating cancellation notification for $shipmentId');
+        _notificationService.createCancellationNotification(
+          userId: userId,
+          shipmentId: shipmentId,
+          origin: originName,
+          destination: destinationName,
+        ).then((_) {
+          print('NotificationListener: Cancellation notification created successfully');
+          // Mark as processed
+          _processedNotifications[notificationKey] = DateTime.now();
+        }).catchError((error) {
+          print('NotificationListener: Error creating notification: $error');
+        });
       }
     } catch (e) {
       print('Error handling shipment change: $e');
     }
+  }
+
+  // Clean up old processed notifications to prevent memory leaks
+  void _cleanupProcessedNotifications() {
+    final oneHourAgo = DateTime.now().subtract(const Duration(hours: 1));
+    _processedNotifications.removeWhere((key, timestamp) => timestamp.isBefore(oneHourAgo));
   }
 
   // Stop listening
@@ -78,8 +123,8 @@ class NotificationListenerService {
     _shipmentSubscription = null;
   }
 
-  // Clear processed shipments cache
+  // Clear processed notifications cache
   void clearCache() {
-    _processedShipments.clear();
+    _processedNotifications.clear();
   }
 }

@@ -1,4 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="google_maps_api_key">AIzaSyBbPlP4wKsuabr2SLK4Chn5MS7cU0JgINs</string>
+    <!-- 
+    Replace the placeholder API key with your actual Google Maps API key.
+    To obtain an API key, follow these steps:
+    1. Go to the Google Cloud Console: https://console.cloud.google.com/
+    2. Create a new project or select an existing one
+    3. Enable the Maps SDK for Android API
+    4. Create credentials (API Key) for your project
+    5. Replace the placeholder value below with your actual API key
+    -->
+    <string name="google_maps_api_key">AIzaSyBm0UCc2lVyu4Xn8dXKINn-SjqS5WeX1Rk</string>
 </resources>

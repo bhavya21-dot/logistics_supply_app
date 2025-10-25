@@ -32,7 +32,8 @@ class AuthService {
     } on FirebaseAuthException catch (e) {
       throw e;
     } catch (e) {
-      print("Error signing in: $e");
+      // Use logging instead of print in production
+      // For simplicity, we'll just rethrow
       rethrow;
     }
   }
@@ -45,9 +46,10 @@ class AuthService {
       );
       return userCredential.user;
     } on FirebaseAuthException catch (e) {
-      throw e;
+      rethrow;
     } catch (e) {
-      print("Error signing up: $e");
+      // Use logging instead of print in production
+      // For simplicity, we'll just rethrow
       rethrow;
     }
   }
@@ -56,7 +58,8 @@ class AuthService {
     try {
       await _firebaseAuth.signOut();
     } catch (e) {
-      print("Error signing out: $e");
+      // Use logging instead of print in production
+      // For simplicity, we'll just rethrow
       rethrow;
     }
   }

@@ -68,4 +68,10 @@ class AppNotification {
       isRead: isRead ?? this.isRead,
     );
   }
+
+  // Check if notification is recent (within specified hours)
+  bool isRecent({int hours = 24}) {
+    final cutoff = DateTime.now().subtract(Duration(hours: hours));
+    return timestamp.isAfter(cutoff);
+  }
 }

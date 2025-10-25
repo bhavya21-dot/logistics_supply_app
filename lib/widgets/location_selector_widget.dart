@@ -9,6 +9,7 @@ class LocationSelectorWidget extends StatefulWidget {
   final bool isIndiaMetros;
   final Function(String city, String? sector, String? landmark) onLocationSelected;
   final String label;
+  final String? hintText; // Added hintText parameter
   final bool enabled;
 
   const LocationSelectorWidget({
@@ -19,6 +20,7 @@ class LocationSelectorWidget extends StatefulWidget {
     required this.isIndiaMetros,
     required this.onLocationSelected,
     required this.label,
+    this.hintText, // Added hintText parameter
     this.enabled = true,
   });
 
@@ -198,7 +200,7 @@ class _LocationSelectorWidgetState extends State<LocationSelectorWidget> {
             width: 32,
             height: 32,
             decoration: BoxDecoration(
-              color: Theme.of(context).primaryColor.withOpacity(0.1),
+              color: Theme.of(context).primaryColor.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(6),
             ),
             child: Center(
@@ -215,7 +217,7 @@ class _LocationSelectorWidgetState extends State<LocationSelectorWidget> {
         width: 32,
         height: 32,
         decoration: BoxDecoration(
-          color: Colors.orange.withOpacity(0.1),
+          color: Colors.orange.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(6),
         ),
         child: const Icon(
@@ -247,7 +249,7 @@ class _LocationSelectorWidgetState extends State<LocationSelectorWidget> {
         width: 32,
         height: 32,
         decoration: BoxDecoration(
-          color: Colors.blue.withOpacity(0.1),
+          color: Colors.blue.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(6),
         ),
         child: const Icon(
@@ -538,6 +540,12 @@ class _LocationSelectorWidgetState extends State<LocationSelectorWidget> {
                 labelText: widget.isIndiaMetros ? 
                   widget.label.replaceAll('Country', 'City') : 
                   widget.label,
+                hintText: widget.hintText, // Added hintText
+                hintStyle: TextStyle(
+                  color: Theme.of(context).brightness == Brightness.light
+                      ? Colors.grey.shade700 // Darker hint text for light theme
+                      : Colors.grey.shade400, // Lighter hint text for dark theme
+                ),
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 prefixIcon: _selectedCity != null 
                     ? Padding(
@@ -587,6 +595,11 @@ class _LocationSelectorWidgetState extends State<LocationSelectorWidget> {
                 decoration: InputDecoration(
                   labelText: 'Sector/Area (Required)',
                   hintText: 'Select a sector in $_selectedCity',
+                  hintStyle: TextStyle(
+                    color: Theme.of(context).brightness == Brightness.light
+                        ? Colors.grey.shade700 // Darker hint text for light theme
+                        : Colors.grey.shade400, // Lighter hint text for dark theme
+                  ),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   prefixIcon: Icon(
                     Icons.location_on,
@@ -636,6 +649,11 @@ class _LocationSelectorWidgetState extends State<LocationSelectorWidget> {
                 decoration: InputDecoration(
                   labelText: 'Landmark (Required)',
                   hintText: _selectedSector != null ? 'Select a landmark in $_selectedSector' : 'Select landmark',
+                  hintStyle: TextStyle(
+                    color: Theme.of(context).brightness == Brightness.light
+                        ? Colors.grey.shade700 // Darker hint text for light theme
+                        : Colors.grey.shade400, // Lighter hint text for dark theme
+                  ),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   prefixIcon: Icon(
                     Icons.place,
