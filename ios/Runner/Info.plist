@@ -45,10 +45,12 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
-	<!-- Google Maps API Key -->
+	<!-- Google Maps Configuration -->
 	<key>io.flutter.embedded_views_preview</key>
 	<true/>
-	<key>GMSApiKey</key>
-	<string>AIzaSyBm0UCc2lVyu4Xn8dXKINn-SjqS5WeX1Rk</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>This app needs location access to display maps and track shipments.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>This app needs location access to display maps and track shipments.</string>
 </dict>
 </plist>

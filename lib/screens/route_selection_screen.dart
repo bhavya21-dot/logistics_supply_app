@@ -11,7 +11,9 @@ import 'dart:math';
 import 'package:logistics_supply_app/models/route_segment.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:logistics_supply_app/utils/currency_formatter.dart';
-import 'package:flutter/material.dart';
+import 'dart:io' show Platform;
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:logistics_supply_app/services/google_maps_service.dart';
 
 class RouteSelectionScreen extends StatefulWidget {
   final Shipment shipment;
@@ -585,6 +587,77 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
     return '${distance.toStringAsFixed(0)} m';
   }
 
+  Widget _buildGoogleMapWidget() {
+    try {
+      // Get platform-specific configuration
+      final mapConfig = GoogleMapsService.getMapConfiguration();
+      
+      return GoogleMap(
+        key: const ValueKey('route_selection_map'),
+        initialCameraPosition: const CameraPosition(
+          target: LatLng(20.5937, 78.9629), // Center of India
+          zoom: 5.0,
+        ),
+        onMapCreated: _onMapCreated,
+        markers: _markers,
+        polylines: _polylines,
+        myLocationButtonEnabled: mapConfig['myLocationButtonEnabled'] as bool,
+        zoomControlsEnabled: mapConfig['zoomControlsEnabled'] as bool,
+        mapType: mapConfig['mapType'] as MapType,
+        compassEnabled: mapConfig['compassEnabled'] as bool,
+        rotateGesturesEnabled: mapConfig['rotateGesturesEnabled'] as bool,
+        scrollGesturesEnabled: mapConfig['scrollGesturesEnabled'] as bool,
+        tiltGesturesEnabled: mapConfig['tiltGesturesEnabled'] as bool,
+        zoomGesturesEnabled: mapConfig['zoomGesturesEnabled'] as bool,
+        onTap: (LatLng position) {
+          debugPrint('Map tapped at: ${position.latitude}, ${position.longitude}');
+        },
+      );
+    } catch (e) {
+      // Handle Google Maps initialization errors
+      debugPrint('Error initializing Google Maps: $e');
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.map_outlined,
+              size: 48,
+              color: Colors.grey.shade600,
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Map not available',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Please check your internet connection and API configuration',
+              style: TextStyle(
+                fontSize: 12,
+                color: Colors.grey.shade600,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: () {
+                // Try to reload the map
+                setState(() {
+                  // This will trigger a rebuild
+                });
+              },
+              child: const Text('Retry'),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
   Widget _buildInfoRow(BuildContext context, IconData icon, String title, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4.0),
@@ -1053,23 +1126,7 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
                   ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(15),
-                    child: GoogleMap(
-                      key: const ValueKey('google_map_widget'), // Add key for better widget management
-                      initialCameraPosition: const CameraPosition(
-                        target: LatLng(20.5937, 78.9629), // Center of India instead of (0,0)
-                        zoom: 5.0,
-                      ),
-                      onMapCreated: _onMapCreated,
-                      markers: _markers,
-                      polylines: _polylines,
-                      myLocationButtonEnabled: false,
-                      zoomControlsEnabled: true,
-                      mapType: MapType.normal,
-                      // Add error handling for map loading failures
-                      onTap: (LatLng position) {
-                        debugPrint('Map tapped at: ${position.latitude}, ${position.longitude}');
-                      },
-                    ),
+                    child: _buildGoogleMapWidget(),
                   ),
                 ),
                 const SizedBox(height: 20),

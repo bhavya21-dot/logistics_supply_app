@@ -25,6 +25,7 @@ A comprehensive cross-platform logistics management application built with Flutt
 - [Prerequisites](#prerequisites)
 - [Installation](#installation)
 - [Environment Setup](#environment-setup)
+- [Cross-Platform Configuration](#cross-platform-configuration)
 - [Deployment](#deployment)
 - [Project Structure](#project-structure)
 - [API Integrations](#api-integrations)
@@ -169,6 +170,46 @@ Before you begin, ensure you have met the following requirements:
    GOOGLE_ROUTES_API_KEY=your_routes_api_key_here
    ```
 
+## 🌐 Cross-Platform Configuration
+
+### Android
+1. Add Google Maps API key to `android/app/src/main/res/values/strings.xml`:
+   ```xml
+   <string name="google_maps_api_key">YOUR_API_KEY</string>
+   ```
+2. Ensure internet permissions in `AndroidManifest.xml`:
+   ```xml
+   <uses-permission android:name="android.permission.INTERNET" />
+   ```
+
+### iOS
+1. Add Google Maps API key to `ios/Runner/Info.plist`:
+   ```xml
+   <key>GMSApiKey</key>
+   <string>YOUR_API_KEY</string>
+   ```
+2. Add location permissions:
+   ```xml
+   <key>NSLocationWhenInUseUsageDescription</key>
+   <string>This app needs location access to display maps and track shipments.</string>
+   ```
+
+### Web
+1. Add Google Maps script to `web/index.html`:
+   ```html
+   <script src="https://maps.googleapis.com/maps/api/js?key=YOUR_API_KEY"></script>
+   ```
+
+### Desktop (Windows, macOS, Linux)
+1. Google Maps Flutter supports desktop platforms with web-based rendering
+2. Ensure proper internet connectivity for map loading
+
+### Platform-Specific Considerations
+- **Android**: Uses native Google Maps SDK
+- **iOS**: Uses native Google Maps SDK
+- **Web**: Uses Google Maps JavaScript API
+- **Desktop**: Uses web-based rendering through Flutter Web support
+
 ## ☁️ Deployment
 
 ### Frontend Deployment
@@ -177,6 +218,9 @@ Before you begin, ensure you have met the following requirements:
 flutter build apk --release      # Android
 flutter build ios --release      # iOS
 flutter build web                # Web
+flutter build linux              # Linux
+flutter build windows            # Windows
+flutter build macos              # macOS
 ```
 
 ### Cloud Functions Deployment
@@ -218,6 +262,7 @@ lib/
 │   ├── auth_service.dart
 │   ├── data_service.dart
 │   ├── geo_coding_services.dart
+│   ├── google_maps_service.dart
 │   ├── notification_listener_service.dart
 │   ├── notification_service.dart
 │   ├── theme_provider.dart

@@ -7,6 +7,9 @@ import 'package:logistics_supply_app/services/data_service.dart';
 import 'package:logistics_supply_app/firebase_options.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'dart:async';
+import 'dart:io' show Platform;
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:logistics_supply_app/services/google_maps_service.dart';
 
 class LiveTrackingScreen extends StatefulWidget {
   final Shipment? shipment;
@@ -134,6 +137,15 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> {
       _adjustCameraToFitRoute(segments);
     } catch (e) {
       debugPrint('Error drawing route: $e');
+      // Show error message to user
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Error loading map. Please check your internet connection and API keys.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     } finally {
       _isDrawingRoute = false;
     }
@@ -687,6 +699,74 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> {
     }
   }
 
+  Widget _buildGoogleMapWidget() {
+    try {
+      // Get platform-specific configuration
+      final mapConfig = GoogleMapsService.getMapConfiguration();
+      
+      return GoogleMap(
+        key: const ValueKey('live_tracking_map'),
+        initialCameraPosition: const CameraPosition(
+          target: LatLng(20.5937, 78.9629),
+          zoom: 5.0,
+        ),
+        onMapCreated: _onMapCreated,
+        markers: _markers,
+        polylines: _polylines,
+        myLocationButtonEnabled: mapConfig['myLocationButtonEnabled'] as bool,
+        zoomControlsEnabled: mapConfig['zoomControlsEnabled'] as bool,
+        mapType: mapConfig['mapType'] as MapType,
+        compassEnabled: mapConfig['compassEnabled'] as bool,
+        rotateGesturesEnabled: mapConfig['rotateGesturesEnabled'] as bool,
+        scrollGesturesEnabled: mapConfig['scrollGesturesEnabled'] as bool,
+        tiltGesturesEnabled: mapConfig['tiltGesturesEnabled'] as bool,
+        zoomGesturesEnabled: mapConfig['zoomGesturesEnabled'] as bool,
+      );
+    } catch (e) {
+      // Handle Google Maps initialization errors
+      debugPrint('Error initializing Google Maps: $e');
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.map_outlined,
+              size: 48,
+              color: Colors.grey.shade600,
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Map not available',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Please check your internet connection and API configuration',
+              style: TextStyle(
+                fontSize: 12,
+                color: Colors.grey.shade600,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: () {
+                // Try to reload the map
+                setState(() {
+                  // This will trigger a rebuild
+                });
+              },
+              child: const Text('Retry'),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -728,19 +808,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> {
                         ),
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(15),
-                          child: GoogleMap(
-                            key: const ValueKey('live_tracking_map'), // Add key for better widget management
-                            initialCameraPosition: const CameraPosition(
-                              target: LatLng(20.5937, 78.9629),
-                              zoom: 5.0,
-                            ),
-                            onMapCreated: _onMapCreated,
-                            markers: _markers,
-                            polylines: _polylines,
-                            myLocationButtonEnabled: false,
-                            zoomControlsEnabled: true,
-                            mapType: MapType.normal,
-                          ),
+                          child: _buildGoogleMapWidget(),
                         ),
                       ),
                     ),
