@@ -1,15 +1,3 @@
-# functions/main.py
-#
-# Cloud Function triggered by Firestore document creation:
-# artifacts/{appId}/users/{userId}/shipments/{shipmentId}
-#
-# Reads environment variables:
-#   GOOGLE_GEOCODING_API_KEY
-#   GOOGLE_ROUTES_API_KEY
-#
-# Deploy with:
-#   firebase deploy --only functions
-
 import datetime
 import logging
 import math
@@ -28,7 +16,7 @@ firebase_admin.initialize_app()
 logging.basicConfig(
     level=logging.WARNING,  # Changed from INFO to WARNING
     stream=sys.stdout,
-    format="%(levelname)s - %(message)s",  # Simplified format
+    format="%(levelname)s - %(message)s",
 )
 logger = logging.getLogger(__name__)
 
