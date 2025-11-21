@@ -11,6 +11,7 @@ import 'package:logistics_supply_app/screens/shipment_input_screen.dart';
 import 'package:logistics_supply_app/screens/alerts_screen.dart';
 import 'package:logistics_supply_app/screens/analytics_dashboard_screen.dart';
 import 'package:logistics_supply_app/screens/live_tracking_screen.dart';
+
 import 'package:logistics_supply_app/models/shipment.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:provider/provider.dart';
@@ -119,6 +120,8 @@ class MyApp extends StatelessWidget {
               '/my_shipments_active': (context) => const PastShipmentScreen(statusFilter: 'booked'),
               '/analytics': (context) => const AnalyticsDashboardScreen(),
               '/live_tracking': (context) => const LiveTrackingScreen(),
+              '/dedicated_tracking': (context) => const LiveTrackingScreen(), // Placeholder, will be updated when needed
+
             },
           );
         },

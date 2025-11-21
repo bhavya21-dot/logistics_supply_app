@@ -19,9 +19,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   flutter::DartProject project(L"data");
 
-  std::vector<std::string> command_line_arguments =
-      GetCommandLineArguments();
-
+  // Add Google Maps API key as a command line argument
+  std::vector<std::string> command_line_arguments = GetCommandLineArguments();
+  command_line_arguments.push_back("--dart-define=GOOGLE_MAPS_API_KEY=AIzaSyBm0UCc2lVyu4Xn8dXKINn-SjqS5WeX1Rk");
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
   FlutterWindow window(project);

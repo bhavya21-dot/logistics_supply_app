@@ -28,7 +28,7 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
   final List<_SegmentData> _routeSegmentsData = [];
   final TextEditingController _shipmentVolumeController = TextEditingController();
   String _selectedRoutePreference = 'Shortest Path';
-  String _shipmentScope = 'Global'; // 'Global' or 'India Metros'
+  String _shipmentScope = 'Global';
 
   bool _isLoading = false;
 
@@ -67,6 +67,130 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
         backgroundColor: isError ? Colors.red : Colors.green,
         behavior: SnackBarBehavior.floating,
       ),
+    );
+  }
+
+  Future<void> _showSuccessDialog(String message) async {
+    return showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext context) {
+        return Dialog(
+          backgroundColor: Colors.white.withValues(alpha: 0.9),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: Colors.green.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.green, width: 2),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.check_circle, color: Colors.green, size: 60),
+                const SizedBox(height: 16),
+                const Text(
+                  'Success!',
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.green,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    color: Colors.black87,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                ElevatedButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.green,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                  ),
+                  child: const Text(
+                    'OK',
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _showErrorDialog(String message) async {
+    return showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext context) {
+        return Dialog(
+          backgroundColor: Colors.white.withValues(alpha: 0.9),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: Colors.red.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.red, width: 2),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.error, color: Colors.red, size: 60),
+                const SizedBox(height: 16),
+                const Text(
+                  'Error!',
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.red,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    color: Colors.black87,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                ElevatedButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.red,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                  ),
+                  child: const Text(
+                    'OK',
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -162,18 +286,18 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
     if (!_formKey.currentState!.validate()) return;
     
     if (_googleGeocodingApiKey.isEmpty) {
-      _showMessage('Google Geocoding API key is missing. Please check your .env file.', isError: true);
+      if (mounted) await _showErrorDialog('Google Geocoding API key is missing. Please check your .env file.');
       return;
     }
 
     final volume = double.tryParse(_shipmentVolumeController.text);
     if (volume == null || volume <= 0) {
-      _showMessage('Please enter a valid positive volume.', isError: true);
+      if (mounted) await _showErrorDialog('Please enter a valid positive volume.');
       return;
     }
 
     if (_routeSegmentsData.isEmpty) {
-      _showMessage('Please add at least one route segment.', isError: true);
+      if (mounted) await _showErrorDialog('Please add at least one route segment.');
       return;
     }
 
@@ -181,7 +305,7 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
     try {
       final uid = _authService.getCurrentUserId();
       if (uid == null) {
-        _showMessage('User not logged in.', isError: true);
+        if (mounted) await _showErrorDialog('User not logged in.');
         return;
       }
 
@@ -278,10 +402,10 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
       );
 
       await _dataService.addShipment(shipment);
-      _showMessage('Shipment created!');
+      if (mounted) await _showSuccessDialog('Shipment created successfully!');
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
-      _showMessage('Error: $e', isError: true);
+      if (mounted) await _showErrorDialog('Failed to create shipment: $e');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -292,18 +416,11 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
   Widget _buildModeDropdown(_SegmentData seg) {
     return DropdownButtonFormField<String>(
       value: seg.modeOfTransport,
-      decoration: InputDecoration(
+      decoration: const InputDecoration(
         labelText: 'Mode of Transport',
         hintText: 'Select transport mode',
-        hintStyle: TextStyle(
-          color: Theme.of(context).brightness == Brightness.light
-              ? Colors.grey.shade700 // Darker hint text for light theme
-              : Colors.grey.shade400, // Lighter hint text for dark theme
-        ),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-        prefixIcon: seg.modeOfTransport != null ? Icon(_transportModeIcons[seg.modeOfTransport]) : null,
-        filled: true,
-        fillColor: Colors.grey.shade50,
+        border: OutlineInputBorder(),
+        prefixIcon: null, // Removed prefix icon to avoid redundancy
       ),
       items: _transportModes.map((m) => DropdownMenuItem(value: m, child: Text(m))).toList(),
       onChanged: (v) => setState(() => seg.modeOfTransport = v),
@@ -400,18 +517,10 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
                   children: [
                     DropdownButtonFormField<String>(
                       value: _shipmentScope,
-                      decoration: InputDecoration(
+                      decoration: const InputDecoration(
                         labelText: 'Shipment Scope',
                         hintText: 'Select shipment scope',
-                        hintStyle: TextStyle(
-                          color: Theme.of(context).brightness == Brightness.light
-                              ? Colors.grey.shade700 // Darker hint text for light theme
-                              : Colors.grey.shade400, // Lighter hint text for dark theme
-                        ),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                         prefixIcon: const Icon(Icons.public),
-                        filled: true,
-                        fillColor: Colors.grey.shade50,
                       ),
                       items: const [
                         DropdownMenuItem(value: 'Global', child: Text('Global')),
@@ -435,18 +544,10 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
                     const SizedBox(height: 16),
                     TextFormField(
                       controller: _shipmentVolumeController,
-                      decoration: InputDecoration(
+                      decoration: const InputDecoration(
                         labelText: 'Volume (m³)',
                         hintText: 'Enter volume in cubic meters',
-                        hintStyle: TextStyle(
-                          color: Theme.of(context).brightness == Brightness.light
-                              ? Colors.grey.shade700 // Darker hint text for light theme
-                              : Colors.grey.shade400, // Lighter hint text for dark theme
-                        ),
                         prefixIcon: const Icon(Icons.square_foot),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                        filled: true,
-                        fillColor: Colors.grey.shade50,
                       ),
                       keyboardType: TextInputType.number,
                       validator: (v) => v == null || v.isEmpty ? 'Required' : null,
@@ -454,18 +555,10 @@ class _ShipmentInputScreenState extends State<ShipmentInputScreen> {
                     const SizedBox(height: 16),
                     DropdownButtonFormField<String>(
                       value: _selectedRoutePreference,
-                      decoration: InputDecoration(
+                      decoration: const InputDecoration(
                         labelText: 'Route Preference',
                         hintText: 'Select route preference',
-                        hintStyle: TextStyle(
-                          color: Theme.of(context).brightness == Brightness.light
-                              ? Colors.grey.shade700 // Darker hint text for light theme
-                              : Colors.grey.shade400, // Lighter hint text for dark theme
-                        ),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                         prefixIcon: const Icon(Icons.alt_route),
-                        filled: true,
-                        fillColor: Colors.grey.shade50,
                       ),
                       items: _routePreferences.map((String preference) {
                         return DropdownMenuItem<String>(

@@ -30,6 +30,7 @@ A comprehensive cross-platform logistics management application built with Flutt
 - [Project Structure](#project-structure)
 - [API Integrations](#api-integrations)
 - [Cloud Functions](#cloud-functions)
+- [Performance Optimizations](#performance-optimizations)
 - [Contributing](#contributing)
 - [License](#license)
 
@@ -48,6 +49,7 @@ A comprehensive cross-platform logistics management application built with Flutt
 - Interactive Google Maps integration for route visualization
 - Real-time route display with polylines connecting all segments
 - Origin and destination markers with detailed information
+- Enhanced polyline rendering with optimized point reduction for better performance
 
 ### 📊 Real-time Tracking
 - Live shipment tracking with simulated vehicle movement
@@ -249,6 +251,7 @@ lib/
 ├── screens/                # UI screens and pages
 │   ├── alerts_screen.dart
 │   ├── analytics_dashboard_screen.dart
+│   ├── dedicated_tracking_screen.dart
 │   ├── live_tracking_screen.dart
 │   ├── login_screen.dart
 │   ├── modern_dashboard_screen.dart
@@ -307,6 +310,32 @@ firebase functions:config:set \
   GOOGLE_GEOCODING_API_KEY="your_api_key" \
   GOOGLE_ROUTES_API_KEY="your_api_key"
 ```
+
+## ⚡ Performance Optimizations
+
+### Memory Management
+- Optimized StreamBuilder implementations to reduce unnecessary rebuilds
+- Implemented proper disposal of resources in all screens and services
+- Added limits to data fetching to prevent memory issues
+- Enhanced garbage collection for notification services
+
+### UI Performance
+- Reduced excessive debug logging for production builds
+- Optimized polyline rendering with point reduction algorithms
+- Implemented throttling mechanisms for map updates
+- Added proper error handling to prevent UI freezes
+
+### Data Efficiency
+- Used Firestore queries with proper indexing and filtering
+- Implemented pagination for large data sets
+- Applied data filtering at the query level instead of in memory
+- Optimized notification service with compound queries
+
+### Map Optimization
+- Enhanced Google Maps rendering with reduced marker count
+- Implemented polyline point optimization for better performance
+- Added proper camera adjustment delays to prevent flickering
+- Improved map widget stability with consistent keys
 
 ## 🤝 Contributing
 

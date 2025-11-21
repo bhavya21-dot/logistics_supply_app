@@ -12,6 +12,7 @@ class AuthService {
       );
     }
   }
+  
   User? getCurrentUser(){
     return _firebaseAuth.currentUser;
   }
@@ -32,8 +33,6 @@ class AuthService {
     } on FirebaseAuthException catch (e) {
       throw e;
     } catch (e) {
-      // Use logging instead of print in production
-      // For simplicity, we'll just rethrow
       rethrow;
     }
   }
@@ -48,8 +47,6 @@ class AuthService {
     } on FirebaseAuthException catch (e) {
       rethrow;
     } catch (e) {
-      // Use logging instead of print in production
-      // For simplicity, we'll just rethrow
       rethrow;
     }
   }
@@ -58,8 +55,6 @@ class AuthService {
     try {
       await _firebaseAuth.signOut();
     } catch (e) {
-      // Use logging instead of print in production
-      // For simplicity, we'll just rethrow
       rethrow;
     }
   }

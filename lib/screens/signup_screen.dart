@@ -497,22 +497,19 @@ class _SignupScreenState extends State<SignupScreen> with SingleTickerProviderSt
         decoration: InputDecoration(
           labelText: label,
           hintText: hint,
-          hintStyle: TextStyle(color: Colors.grey.shade400),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
+          border: const OutlineInputBorder(
+            borderRadius: BorderRadius.all(Radius.circular(14)),
             borderSide: BorderSide.none,
           ),
           prefixIcon: Container(
             margin: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: const Color(0xFF37474F).withOpacity(0.1),
-              borderRadius: BorderRadius.circular(10),
+              color: const Color(0xFF37474F).withValues(alpha: 0.1),
+              borderRadius: BorderRadius.all(Radius.circular(10)),
             ),
             child: Icon(icon, color: const Color(0xFF37474F), size: 20),
           ),
           suffixIcon: suffixIcon,
-          filled: true,
-          fillColor: Colors.white,
           contentPadding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
         ),
         validator: validator,

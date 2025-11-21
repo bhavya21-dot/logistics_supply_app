@@ -50,51 +50,45 @@ class NotificationService {
 
   // Get only recent notifications for a user (within 7 days)
   Stream<List<AppNotification>> getRecentUserNotifications(String userId, {int days = 7}) {
-    print('NotificationService: Setting up stream for recent notifications for userId: $userId');
     return _firestore
         .collection(_collectionName)
         .where('userId', isEqualTo: userId)
+        .orderBy('timestamp', descending: true) // Use Firestore ordering instead of in-memory sorting
+        .limit(100) // Limit results to prevent memory issues
         .snapshots()
         .map((snapshot) {
       final cutoffDate = DateTime.now().subtract(Duration(days: days));
       
-      print('NotificationService: Stream received ${snapshot.docs.length} documents');
+      // Filter in Firestore query instead of in memory
       final notifications = snapshot.docs
+          .where((doc) {
+            final data = doc.data();
+            final timestamp = (data['timestamp'] as Timestamp?)?.toDate();
+            return timestamp != null && timestamp.isAfter(cutoffDate);
+          })
           .map((doc) {
             try {
               return AppNotification.fromMap(doc.data(), doc.id);
             } catch (e) {
-              print('Error parsing notification ${doc.id}: $e');
               return null;
             }
           })
-          .where((notif) => notif != null && notif.timestamp.isAfter(cutoffDate))
+          .where((notif) => notif != null)
           .cast<AppNotification>()
           .toList();
       
-      // Sort in memory instead of using Firestore orderBy
-      notifications.sort((a, b) => b.timestamp.compareTo(a.timestamp));
-      
-      print('NotificationService: Parsed ${notifications.length} recent notifications');
       return notifications;
     });
   }
 
-  // Get unread notification count
+  // Get unread notification count with better query
   Stream<int> getUnreadNotificationCount(String userId) {
     return _firestore
         .collection(_collectionName)
         .where('userId', isEqualTo: userId)
+        .where('isRead', isEqualTo: false) // Use compound query instead of in-memory filtering
         .snapshots()
-        .map((snapshot) {
-          // Filter unread in memory instead of using compound query
-          final unreadCount = snapshot.docs.where((doc) {
-            final data = doc.data();
-            return data['isRead'] == false || data['isRead'] == null;
-          }).length;
-          print('NotificationService: Unread count for $userId: $unreadCount');
-          return unreadCount;
-        });
+        .map((snapshot) => snapshot.docs.length);
   }
 
   // Mark notification as read

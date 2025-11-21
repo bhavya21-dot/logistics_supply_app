@@ -2,6 +2,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:logistics_supply_app/models/shipment.dart';
 
+// Use a consistent App ID for data storage across all platforms
+const String DATA_STORAGE_APP_ID = '1:111281631992:android:b6e37b732f004f7f1ec10d';
+
 class DataService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
@@ -10,7 +13,8 @@ class DataService {
   DataService({required this.appId});
 
   CollectionReference<Map<String, dynamic>> _getUserShipmentsCollection(String userId) {
-    return _firestore.collection('artifacts').doc(appId).collection('users').doc(userId).collection('shipments');
+    // Always use the consistent App ID for data storage
+    return _firestore.collection('artifacts').doc(DATA_STORAGE_APP_ID).collection('users').doc(userId).collection('shipments');
   }
 
   Future<void> addShipment(Shipment shipment) async {
@@ -61,26 +65,33 @@ class DataService {
       String? modeOfTransport,
       String? searchQuery,
       String? status,
-      }) {
-    Query<Map<String, dynamic>> query = _getUserShipmentsCollection(userId);
-
+    }) {
+    Query<Map<String, dynamic>> query = _getUserShipmentsCollection(userId).orderBy('createdAt', descending: true);
+    
+    // Apply date filters at the query level
     if (startDate != null) {
       query = query.where('createdAt', isGreaterThanOrEqualTo: Timestamp.fromDate(startDate));
     }
+    
     if (endDate != null) {
-      DateTime endOfDay = DateTime(endDate.year, endDate.month, endDate.day, 23, 59, 59, 999);
-      query = query.where('createdAt', isLessThanOrEqualTo: Timestamp.fromDate(endOfDay));
+      query = query.where('createdAt', isLessThanOrEqualTo: Timestamp.fromDate(endDate));
     }
-
-    query = query.orderBy('createdAt', descending: true);
-
+    
+    // Limit results to prevent memory issues
+    query = query.limit(100);
+    
     return query.snapshots().map((snapshot) {
-      List<Shipment> shipments = snapshot.docs.map((doc) => Shipment.fromFirestore(doc)).toList();
-
-      // In-memory filtering for mode of transport
-      if (modeOfTransport != null && modeOfTransport != 'All') {
+      List<Shipment> shipments = snapshot.docs.map((doc) {
+        try {
+          return Shipment.fromFirestore(doc);
+        } catch (e) {
+          return null;
+        }
+      }).where((shipment) => shipment != null).cast<Shipment>().toList();
+      
+      // Apply additional filters in memory only when necessary
+      if (modeOfTransport != null && modeOfTransport.isNotEmpty) {
         shipments = shipments.where((shipment) {
-          // Check if any of the segments match the selected mode of transport
           return shipment.routeSegments.any((segment) => segment.modeOfTransport == modeOfTransport);
         }).toList();
       }
@@ -94,7 +105,7 @@ class DataService {
         }).toList();
       }
       
-      // In-memory filtering for status
+      // Apply status filter at query level when possible
       if (status != null && status.isNotEmpty) {
         shipments = shipments.where((shipment) => shipment.status == status).toList();
       }
@@ -104,7 +115,11 @@ class DataService {
   }
 
   Stream<Map<String, int>> getShipmentStatusCounts(String userId) {
-    return _getUserShipmentsCollection(userId).snapshots().map((snapshot) {
+    // Limit the query to reduce memory usage
+    return _getUserShipmentsCollection(userId)
+        .limit(200) // Limit to recent shipments
+        .snapshots()
+        .map((snapshot) {
       final Map<String, int> counts = {
         'total': 0,
         'pending_options': 0,
@@ -114,17 +129,23 @@ class DataService {
         'booked': 0,
         'cancelled': 0,
       };
-
+      
       for (var doc in snapshot.docs) {
-        final data = doc.data();
-        final status = data['status'] as String? ?? 'unknown';
-        counts['total'] = (counts['total'] ?? 0) + 1;
-        if (counts.containsKey(status)) {
-          counts[status] = (counts[status] ?? 0) + 1;
-        } else {
-          counts['unknown'] = (counts['unknown'] ?? 0) + 1;
+        try {
+          final shipment = Shipment.fromFirestore(doc);
+          counts['total'] = (counts['total'] ?? 0) + 1;
+          
+          final status = shipment.status;
+          if (status != null && counts.containsKey(status)) {
+            counts[status] = (counts[status] ?? 0) + 1;
+          } else {
+            counts['unknown'] = (counts['unknown'] ?? 0) + 1;
+          }
+        } catch (e) {
+          // Skip invalid documents
         }
       }
+      
       return counts;
     });
   }

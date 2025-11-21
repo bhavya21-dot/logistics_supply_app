@@ -242,21 +242,18 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                               decoration: InputDecoration(
                                 labelText: 'Email Address',
                                 hintText: 'your.email@example.com',
-                                hintStyle: TextStyle(color: Colors.grey.shade400),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(14),
+                                border: const OutlineInputBorder(
+                                  borderRadius: BorderRadius.all(Radius.circular(14)),
                                   borderSide: BorderSide.none,
                                 ),
                                 prefixIcon: Container(
                                   margin: const EdgeInsets.all(12),
                                   decoration: BoxDecoration(
                                     color: const Color(0xFF37474F).withValues(alpha: 0.1),
-                                    borderRadius: BorderRadius.circular(10),
+                                    borderRadius: BorderRadius.all(Radius.circular(10)),
                                   ),
-                                  child: const Icon(Icons.email_outlined, color: Color(0xFF37474F), size: 20),
+                                  child: const Icon(Icons.email_outlined, color: const Color(0xFF37474F), size: 20),
                                 ),
-                                filled: true,
-                                fillColor: Colors.white,
                                 contentPadding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
                               ),
                               validator: (value) {
@@ -291,18 +288,17 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                               decoration: InputDecoration(
                                 labelText: 'Password',
                                 hintText: '••••••••',
-                                hintStyle: TextStyle(color: Colors.grey.shade400),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(14),
+                                border: const OutlineInputBorder(
+                                  borderRadius: BorderRadius.all(Radius.circular(14)),
                                   borderSide: BorderSide.none,
                                 ),
                                 prefixIcon: Container(
                                   margin: const EdgeInsets.all(12),
                                   decoration: BoxDecoration(
                                     color: const Color(0xFF37474F).withValues(alpha: 0.1),
-                                    borderRadius: BorderRadius.circular(10),
+                                    borderRadius: BorderRadius.all(Radius.circular(10)),
                                   ),
-                                  child: const Icon(Icons.lock_outline, color: Color(0xFF37474F), size: 20),
+                                  child: const Icon(Icons.lock_outline, color: const Color(0xFF37474F), size: 20),
                                 ),
                                 suffixIcon: IconButton(
                                   icon: Icon(
@@ -315,8 +311,6 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                                     });
                                   },
                                 ),
-                                filled: true,
-                                fillColor: Colors.white,
                                 contentPadding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
                               ),
                               validator: (value) {

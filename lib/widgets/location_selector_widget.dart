@@ -541,12 +541,6 @@ class _LocationSelectorWidgetState extends State<LocationSelectorWidget> {
                   widget.label.replaceAll('Country', 'City') : 
                   widget.label,
                 hintText: widget.hintText, // Added hintText
-                hintStyle: TextStyle(
-                  color: Theme.of(context).brightness == Brightness.light
-                      ? Colors.grey.shade700 // Darker hint text for light theme
-                      : Colors.grey.shade400, // Lighter hint text for dark theme
-                ),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 prefixIcon: _selectedCity != null 
                     ? Padding(
                         padding: const EdgeInsets.all(12.0),
@@ -556,8 +550,6 @@ class _LocationSelectorWidgetState extends State<LocationSelectorWidget> {
                         widget.isIndiaMetros ? Icons.location_city : Icons.public,
                         color: Theme.of(context).primaryColor,
                       ),
-                filled: true,
-                fillColor: widget.enabled ? Colors.grey.shade50 : Colors.grey.shade300,
               ),
               validator: (value) => value == null || value.trim().isEmpty ? 'Required' : null,
               onChanged: (value) {
@@ -595,12 +587,6 @@ class _LocationSelectorWidgetState extends State<LocationSelectorWidget> {
                 decoration: InputDecoration(
                   labelText: 'Sector/Area (Required)',
                   hintText: 'Select a sector in $_selectedCity',
-                  hintStyle: TextStyle(
-                    color: Theme.of(context).brightness == Brightness.light
-                        ? Colors.grey.shade700 // Darker hint text for light theme
-                        : Colors.grey.shade400, // Lighter hint text for dark theme
-                  ),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   prefixIcon: Icon(
                     Icons.location_on,
                     color: Theme.of(context).colorScheme.primary,
@@ -612,8 +598,6 @@ class _LocationSelectorWidgetState extends State<LocationSelectorWidget> {
                       ),
                     ],
                   ),
-                  filled: true,
-                  fillColor: widget.enabled ? Colors.grey.shade50 : Colors.grey.shade300,
                 ),
                 validator: widget.isIndiaMetros 
                     ? (value) => value == null || value.trim().isEmpty ? 'Sector is required for Indian Metro cities' : null
@@ -649,12 +633,6 @@ class _LocationSelectorWidgetState extends State<LocationSelectorWidget> {
                 decoration: InputDecoration(
                   labelText: 'Landmark (Required)',
                   hintText: _selectedSector != null ? 'Select a landmark in $_selectedSector' : 'Select landmark',
-                  hintStyle: TextStyle(
-                    color: Theme.of(context).brightness == Brightness.light
-                        ? Colors.grey.shade700 // Darker hint text for light theme
-                        : Colors.grey.shade400, // Lighter hint text for dark theme
-                  ),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   prefixIcon: Icon(
                     Icons.place,
                     color: Theme.of(context).colorScheme.primary,
@@ -666,8 +644,6 @@ class _LocationSelectorWidgetState extends State<LocationSelectorWidget> {
                       ),
                     ],
                   ),
-                  filled: true,
-                  fillColor: widget.enabled ? Colors.grey.shade50 : Colors.grey.shade300,
                 ),
                 validator: widget.isIndiaMetros && _showLandmarkField
                     ? (value) => value == null || value.trim().isEmpty ? 'Landmark is required' : null

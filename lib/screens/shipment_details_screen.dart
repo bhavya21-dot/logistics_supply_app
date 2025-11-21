@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:logistics_supply_app/models/shipment.dart';
 import 'package:logistics_supply_app/utils/currency_formatter.dart';
 import 'package:intl/intl.dart';
+import 'package:logistics_supply_app/screens/dedicated_tracking_screen.dart';
 
 class ShipmentDetailsScreen extends StatelessWidget {
   final Shipment shipment;
@@ -352,8 +353,13 @@ class ShipmentDetailsScreen extends StatelessWidget {
       ),
       child: ElevatedButton(
         onPressed: () {
-          // Navigate to live tracking screen
-          Navigator.pushNamed(context, '/live_tracking', arguments: shipment);
+          // Navigate to dedicated tracking screen
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => DedicatedTrackingScreen(shipment: shipment),
+            ),
+          );
         },
         style: ElevatedButton.styleFrom(
           backgroundColor: const Color(0xFF2196F3),

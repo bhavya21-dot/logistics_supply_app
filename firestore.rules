@@ -49,6 +49,11 @@ service cloud.firestore {
       allow read, write: if isOwner(userId);
     }
     
+    // Allow users to list their shipments (this was missing)
+    match /artifacts/{appId}/users/{userId}/shipments {
+      allow list: if isOwner(userId);
+    }
+    
     // Default deny all other access
     match /{document=**} {
       allow read, write: if false;

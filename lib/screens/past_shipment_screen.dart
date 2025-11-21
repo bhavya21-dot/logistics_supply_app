@@ -6,7 +6,6 @@ import 'package:logistics_supply_app/services/data_service.dart';
 import 'package:logistics_supply_app/firebase_options.dart';
 import 'package:logistics_supply_app/screens/route_selection_screen.dart';
 import 'package:logistics_supply_app/utils/currency_formatter.dart';
-// removed unused imports
 
 class PastShipmentScreen extends StatefulWidget {
   final String? statusFilter;
@@ -105,9 +104,14 @@ class _PastShipmentScreenState extends State<PastShipmentScreen> {
   @override
   Widget build(BuildContext context) {
     final uid = _authService.getCurrentUserId();
+    print('PastShipmentScreen: Building screen, user ID: $uid');
     if (uid == null) {
+      print('PastShipmentScreen: User not logged in');
       return const Center(child: Text('Please log in to view your shipments.'));
     }
+
+    print('PastShipmentScreen: User is logged in, getting shipments for user: $uid');
+    print('PastShipmentScreen: Status filter: $_statusFilter');
 
     return Scaffold(
       appBar: AppBar(title: const Text('My Shipments'), centerTitle: true),
@@ -130,19 +134,12 @@ class _PastShipmentScreenState extends State<PastShipmentScreen> {
               child: TextFormField(
                 key: const ValueKey('search_field'),
                 controller: _searchController,
-                decoration: InputDecoration(
+                decoration: const InputDecoration(
                   labelText: 'Search Shipments',
                   hintText: 'Origin, Destination, ID …',
                   prefixIcon: const Icon(Icons.search),
-                  suffixIcon: _searchQuery.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.clear),
-                          onPressed: () => _searchController.clear(),
-                        )
-                      : null,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  filled: true,
-                  fillColor: Colors.white,
+                  suffixIcon: null, // Will be set dynamically
+                  border: OutlineInputBorder(),
                 ),
               ),
             ),
@@ -167,7 +164,10 @@ class _PastShipmentScreenState extends State<PastShipmentScreen> {
                       ),
                       DropdownButtonFormField<String>(
                         value: _selectedModeFilter,
-                        decoration: const InputDecoration(labelText: 'Filter by Mode'),
+                        decoration: const InputDecoration(
+                          labelText: 'Filter by Mode',
+                          border: OutlineInputBorder(),
+                        ),
                         items: _transportModesForFilter
                             .map((e) => DropdownMenuItem(value: e, child: Text(e)))
                             .toList(),
@@ -246,25 +246,33 @@ class _PastShipmentScreenState extends State<PastShipmentScreen> {
                   status: _statusFilter,
                 ),
                 builder: (context, snapshot) {
+                  print('PastShipmentScreen: StreamBuilder state: ${snapshot.connectionState}');
+                  print('PastShipmentScreen: StreamBuilder has data: ${snapshot.hasData}');
+                  print('PastShipmentScreen: StreamBuilder has error: ${snapshot.hasError}');
+                  
                   if (snapshot.connectionState == ConnectionState.waiting) {
+                    print('PastShipmentScreen: Showing loading indicator');
                     return const Center(child: CircularProgressIndicator());
                   }
                   if (snapshot.hasError) {
+                    print('PastShipmentScreen: Error occurred: ${snapshot.error}');
                     return Center(
-                      child: Text(
-                        'Error: ${snapshot.error}',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 14,
-                          color: Color(0xFF78909C),
-                        ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.error, color: Colors.red),
+                          const SizedBox(height: 8),
+                          Text('Error: ${snapshot.error}'),
+                        ],
                       ),
                     );
                   }
                   
                   List<Shipment> shipments = snapshot.data ?? [];
+                  print('PastShipmentScreen: Received ${shipments.length} shipments');
 
                   if (shipments.isEmpty) {
+                    print('PastShipmentScreen: No shipments found, showing empty state');
                     return Center(
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -284,6 +292,7 @@ class _PastShipmentScreenState extends State<PastShipmentScreen> {
                     );
                   }
 
+                  print('PastShipmentScreen: Displaying ${shipments.length} shipments');
                   return ListView.builder(
                     key: const ValueKey('shipments_list'),
                     padding: const EdgeInsets.symmetric(horizontal: 16),

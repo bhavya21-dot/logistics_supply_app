@@ -4,6 +4,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:logistics_supply_app/services/notification_service.dart';
 import 'package:logistics_supply_app/models/shipment.dart';
 
+// Use a consistent App ID for data storage across all platforms
+const String DATA_STORAGE_APP_ID = '1:111281631992:android:b6e37b732f004f7f1ec10d';
+
 class NotificationListenerService {
   final NotificationService _notificationService = NotificationService();
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -24,90 +27,88 @@ class NotificationListenerService {
     
     _shipmentSubscription = _firestore
         .collection('artifacts')
-        .doc(appId)
+        .doc(DATA_STORAGE_APP_ID) // Always use the consistent App ID
         .collection('users')
         .doc(userId)
         .collection('shipments')
+        .where('status', whereIn: ['route_found', 'booked', 'cancelled'])
         .snapshots()
         .listen((snapshot) {
       for (var change in snapshot.docChanges) {
-        if (change.type == DocumentChangeType.modified || 
-            change.type == DocumentChangeType.added) {
-          _handleShipmentChange(change.doc, userId);
+        if (change.type == DocumentChangeType.added || change.type == DocumentChangeType.modified) {
+          _handleShipmentChange(userId, change.doc);
         }
       }
     });
   }
 
-  void _handleShipmentChange(DocumentSnapshot doc, String userId) {
-    try {
-      final data = doc.data() as Map<String, dynamic>?;
-      if (data == null) return;
+  // Stop listening for shipment status changes
+  void stopListening() {
+    _shipmentSubscription?.cancel();
+    _shipmentSubscription = null;
+    // Clean up processed notifications to free memory
+    _processedNotifications.clear();
+  }
 
+  void _handleShipmentChange(String userId, DocumentSnapshot doc) {
+    try {
+      final shipment = Shipment.fromFirestore(doc);
       final shipmentId = doc.id;
-      final status = data['status'] as String?;
-      final originName = data['originCountryName'] as String? ?? 'Unknown';
-      final destinationName = data['destinationCountryName'] as String? ?? 'Unknown';
+      final status = shipment.status;
       
-      print('NotificationListener: Shipment $shipmentId status: $status');
+      if (status == null) return;
       
-      // Create unique identifier for this shipment + status combination
-      final notificationKey = '${shipmentId}_$status';
+      // Generate a unique key for this notification
+      final notificationKey = '$shipmentId-$status';
       
-      // Check if we've recently processed this notification (within last 5 minutes)
+      // Check if we've already processed this notification recently
       final lastProcessed = _processedNotifications[notificationKey];
-      if (lastProcessed != null && 
-          DateTime.now().difference(lastProcessed).inMinutes < 5) {
-        print('NotificationListener: Recently processed $notificationKey, skipping');
+      if (lastProcessed != null && DateTime.now().difference(lastProcessed).inMinutes < 5) {
         return;
       }
       
-      // Create notification based on status
+      final originName = shipment.originCountryName;
+      final destinationName = shipment.destinationCountryName;
+      
       if (status == 'route_found') {
-        print('NotificationListener: Creating route_found notification for $shipmentId');
         _notificationService.createRouteFoundNotification(
           userId: userId,
           shipmentId: shipmentId,
           origin: originName,
           destination: destinationName,
         ).then((_) {
-          print('NotificationListener: Route_found notification created successfully');
           // Mark as processed
           _processedNotifications[notificationKey] = DateTime.now();
         }).catchError((error) {
-          print('NotificationListener: Error creating notification: $error');
+          // Handle error silently
         });
       } else if (status == 'booked') {
-        print('NotificationListener: Creating booking notification for $shipmentId');
         _notificationService.createBookingNotification(
           userId: userId,
           shipmentId: shipmentId,
           origin: originName,
           destination: destinationName,
         ).then((_) {
-          print('NotificationListener: Booking notification created successfully');
           // Mark as processed
           _processedNotifications[notificationKey] = DateTime.now();
         }).catchError((error) {
-          print('NotificationListener: Error creating notification: $error');
+          // Handle error silently
         });
       } else if (status == 'cancelled') {
-        print('NotificationListener: Creating cancellation notification for $shipmentId');
         _notificationService.createCancellationNotification(
           userId: userId,
           shipmentId: shipmentId,
           origin: originName,
           destination: destinationName,
         ).then((_) {
-          print('NotificationListener: Cancellation notification created successfully');
           // Mark as processed
           _processedNotifications[notificationKey] = DateTime.now();
         }).catchError((error) {
-          print('NotificationListener: Error creating notification: $error');
+          // Handle error silently
         });
       }
     } catch (e) {
-      print('Error handling shipment change: $e');
+      // Handle error silently
     }
   }
 
@@ -115,16 +116,5 @@ class NotificationListenerService {
   void _cleanupProcessedNotifications() {
     final oneHourAgo = DateTime.now().subtract(const Duration(hours: 1));
     _processedNotifications.removeWhere((key, timestamp) => timestamp.isBefore(oneHourAgo));
-  }
-
-  // Stop listening
-  void stopListening() {
-    _shipmentSubscription?.cancel();
-    _shipmentSubscription = null;
-  }
-
-  // Clear processed notifications cache
-  void clearCache() {
-    _processedNotifications.clear();
   }
 }

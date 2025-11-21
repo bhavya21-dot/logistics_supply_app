@@ -43,8 +43,27 @@ class ThemeProvider extends ChangeNotifier {
         onError: Color(0xFFFFFFFF),
         outline: Color(0xFFB0BEC5),
         shadow: Color(0xFF90A4AE),
+        // Input field colors
+        surfaceContainer: Color(0xFFECEFF1),
       ),
       scaffoldBackgroundColor: const Color(0xFFF8F9FA),
+      inputDecorationTheme: const InputDecorationTheme(
+        filled: true,
+        fillColor: Color(0xFFCFD8DC), // Darker light grey for better contrast
+        hintStyle: TextStyle(color: Color(0xFF546E7A)),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.all(Radius.circular(12)),
+          borderSide: BorderSide(color: Color(0xFF90A4AE)),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.all(Radius.circular(12)),
+          borderSide: BorderSide(color: Color(0xFF90A4AE)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.all(Radius.circular(12)),
+          borderSide: BorderSide(color: Color(0xFF37474F), width: 2),
+        ),
+      ),
     );
   }
 
@@ -66,8 +85,27 @@ class ThemeProvider extends ChangeNotifier {
         onError: Color(0xFF000000),
         outline: Color(0xFF546E7A),
         shadow: Color(0xFF37474F),
+        // Input field colors
+        surfaceContainer: Color(0xFF37474F),
       ),
       scaffoldBackgroundColor: const Color(0xFF121212),
+      inputDecorationTheme: const InputDecorationTheme(
+        filled: true,
+        fillColor: Color(0xFF263238), // Even darker grey for better contrast in dark mode
+        hintStyle: TextStyle(color: Color(0xFF90A4AE)),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.all(Radius.circular(12)),
+          borderSide: BorderSide(color: Color(0xFF546E7A)),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.all(Radius.circular(12)),
+          borderSide: BorderSide(color: Color(0xFF546E7A)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.all(Radius.circular(12)),
+          borderSide: BorderSide(color: Color(0xFF607D8B), width: 2),
+        ),
+      ),
     );
   }
 }

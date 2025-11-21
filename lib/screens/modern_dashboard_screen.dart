@@ -44,18 +44,16 @@ class _ModernDashboardScreenState extends State<ModernDashboardScreen> {
   @override
   void initState() {
     super.initState();
-    _dataService = DataService(appId: DefaultFirebaseOptions.currentPlatform.appId);
+    final options = DefaultFirebaseOptions.currentPlatform;
+    _dataService = DataService(appId: options.appId);
     
     // Start listening for shipment status changes to create notifications
     final userId = _authService.getCurrentUserId();
     if (userId != null) {
-      print('ModernDashboard: Starting notification listener for user: $userId');
-      _notificationListener.startListening(userId, DefaultFirebaseOptions.currentPlatform.appId);
+      _notificationListener.startListening(userId, options.appId);
       
       // Clear old notifications (older than 30 days)
       _clearOldNotifications(userId);
-    } else {
-      print('ModernDashboard: No userId found, skipping notification listener');
     }
   }
 
@@ -217,6 +215,19 @@ class _ModernDashboardScreenState extends State<ModernDashboardScreen> {
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
+        }
+        
+        if (snapshot.hasError) {
+          return Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.error, color: Colors.red),
+                const SizedBox(height: 8),
+                Text('Error loading stats', style: TextStyle(color: textColor)),
+              ],
+            ),
+          );
         }
         
         final counts = snapshot.data ?? {};
@@ -519,6 +530,7 @@ class _ModernDashboardScreenState extends State<ModernDashboardScreen> {
   }
 
   Widget _buildRecentShipments(String userId, bool isDarkMode) {
+    print('ModernDashboard: Building recent shipments for user: $userId');
     final textColor = isDarkMode ? Colors.white : darkGray;
     
     return Container(
@@ -554,17 +566,39 @@ class _ModernDashboardScreenState extends State<ModernDashboardScreen> {
           StreamBuilder<List<Shipment>>(
             stream: _dataService.getUserShipments(userId),
             builder: (context, snapshot) {
+              print('ModernDashboard: RecentShipments snapshot state: ${snapshot.connectionState}');
+              print('ModernDashboard: RecentShipments has data: ${snapshot.hasData}');
+              print('ModernDashboard: RecentShipments has error: ${snapshot.hasError}');
+              
               if (snapshot.connectionState == ConnectionState.waiting) {
+                print('ModernDashboard: RecentShipments showing loading indicator');
                 return const Center(child: CircularProgressIndicator());
               }
               
+              if (snapshot.hasError) {
+                print('ModernDashboard: RecentShipments error: ${snapshot.error}');
+                return Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(Icons.error, color: Colors.red),
+                      const SizedBox(height: 8),
+                      Text('Error: ${snapshot.error}'),
+                    ],
+                  ),
+                );
+              }
+              
               final shipments = snapshot.data ?? [];
+              print('ModernDashboard: RecentShipments received ${shipments.length} shipments');
               final recentShipments = shipments.take(3).toList();
               
               if (recentShipments.isEmpty) {
+                print('ModernDashboard: RecentShipments showing empty state');
                 return _buildEmptyState(isDarkMode);
               }
               
+              print('ModernDashboard: RecentShipments showing ${recentShipments.length} recent shipments');
               return Column(
                 children: recentShipments.map((shipment) => 
                   _buildShipmentCard(shipment, isDarkMode)).toList(),

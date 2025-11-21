@@ -41,7 +41,8 @@ android {
         targetSdk = 34
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        resValue("string", "google_maps_api_key", getLocalProperties().getProperty("google.maps.api.key", "YOUR_API_KEY_NOT_FOUND"))
+        // Use the API key from strings.xml instead of local.properties
+        // resValue("string", "google_maps_api_key", getLocalProperties().getProperty("google.maps.api.key", "YOUR_API_KEY_NOT_FOUND"))
     }
 
     buildTypes {
@@ -59,4 +60,5 @@ flutter {
 dependencies{
     implementation(platform("com.google.firebase:firebase-bom:33.16.0"))
     implementation("com.google.firebase:firebase-analytics")
+    implementation("com.google.android.gms:play-services-maps:19.0.0")
 }

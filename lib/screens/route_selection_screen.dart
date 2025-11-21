@@ -8,6 +8,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:flutter_polyline_points/flutter_polyline_points.dart';
 import 'dart:math';
+import 'dart:async';
+import 'package:logistics_supply_app/screens/dedicated_tracking_screen.dart';
 import 'package:logistics_supply_app/models/route_segment.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:logistics_supply_app/utils/currency_formatter.dart';
@@ -33,12 +35,6 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
   String? _lastDrawnShipmentId;
   String? _lastDrawnRoutePreference;
 
-  GoogleMapController? mapController;
-  Set<Marker> _markers = {};
-  Set<Polyline> _polylines = {};
-
-  bool _isMapReady = false;
-  bool _isDrawingRoute = false;
   bool _isInitialized = false;
 
   @override
@@ -51,7 +47,6 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
 
   @override
   void dispose() {
-    mapController?.dispose();
     super.dispose();
   }
 
@@ -67,8 +62,132 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
     );
   }
 
+  Future<void> _showSuccessDialog(String message) async {
+    return showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext context) {
+        return Dialog(
+          backgroundColor: Colors.white.withValues(alpha: 0.9),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: Colors.green.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.green, width: 2),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.check_circle, color: Colors.green, size: 60),
+                const SizedBox(height: 16),
+                const Text(
+                  'Success!',
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.green,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    color: Colors.black87,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                ElevatedButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.green,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                  ),
+                  child: const Text(
+                    'OK',
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _showErrorDialog(String message) async {
+    return showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext context) {
+        return Dialog(
+          backgroundColor: Colors.white.withValues(alpha: 0.9),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: Colors.red.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.red, width: 2),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.error, color: Colors.red, size: 60),
+                const SizedBox(height: 16),
+                const Text(
+                  'Error!',
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.red,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    color: Colors.black87,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                ElevatedButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.red,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                  ),
+                  child: const Text(
+                    'OK',
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Future<void> _updateRoutePreference(String newPreference) async {
-    if (_selectedRoutePreference == newPreference || _isDrawingRoute) return;
+    if (_selectedRoutePreference == newPreference) return;
     
     debugPrint('Updating route preference from $_selectedRoutePreference to $newPreference');
     
@@ -78,13 +197,6 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
     });
     
     _lastDrawnRoutePreference = null; // Reset to allow redraw
-    
-    // Trigger immediate redraw
-    Future.delayed(const Duration(milliseconds: 100), () {
-      if (mounted && _isMapReady && !_isDrawingRoute) {
-        _drawRouteOnMap();
-      }
-    });
   }
 
   Future<void> _selectRoute() async {
@@ -184,30 +296,30 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
           );
         }
         
-        _showMessage('Shipment booked successfully!');
+        if (mounted) await _showSuccessDialog('Shipment booked successfully!');
         if (mounted) Navigator.of(context).pop();
       } catch (e) {
         debugPrint('Error booking shipment: $e');
-        _showMessage('Failed to book shipment: $e', isError: true);
+        if (mounted) await _showErrorDialog('Failed to book shipment: $e');
       }
     }
   }
 
   Future<void> _cancelShipment() async {
     if (_currentShipment.id == null) {
-      _showMessage('Cannot cancel shipment: Shipment ID is missing.', isError: true);
+      if (mounted) await _showErrorDialog('Cannot cancel shipment: Shipment ID is missing.');
       return;
     }
 
     // Check if within 2-hour cancellation window
     if (_currentShipment.updatedAt == null) {
-      _showMessage('Cannot determine booking time. Please contact support.', isError: true);
+      if (mounted) await _showErrorDialog('Cannot determine booking time. Please contact support.');
       return;
     }
 
     final hoursSinceBooking = DateTime.now().difference(_currentShipment.updatedAt!).inHours;
     if (hoursSinceBooking >= 2) {
-      _showMessage('Cancellation period has expired. You can only cancel within 2 hours of booking.', isError: true);
+      if (mounted) await _showErrorDialog('Cancellation period has expired. You can only cancel within 2 hours of booking.');
       return;
     }
 
@@ -278,181 +390,20 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
           );
         }
         
-        _showMessage('Shipment cancelled successfully!');
+        if (mounted) await _showSuccessDialog('Shipment cancelled successfully!');
         if (mounted) Navigator.of(context).pop();
       } catch (e) {
         debugPrint('Error cancelling shipment: $e');
-        _showMessage('Failed to cancel shipment: $e', isError: true);
+        if (mounted) await _showErrorDialog('Failed to cancel shipment: $e');
       }
     }
   }
   
-  void _onMapCreated(GoogleMapController controller) {
-    debugPrint('Google Map created');
-    mapController = controller;
-    // CRITICAL: Avoid setState in map creation - use non-rebuilding state update
-    _isMapReady = true;
+  // Map-related methods have been removed as the map is no longer displayed in this screen
+  // Users can view the map in the dedicated tracking screen
 
-    // Set initial camera position to show India center instead of (0,0)
-    controller.animateCamera(
-      CameraUpdate.newCameraPosition(
-        const CameraPosition(
-          target: LatLng(20.5937, 78.9629), // Center of India
-          zoom: 5.0,
-        ),
-      ),
-    );
-
-    // Draw route immediately after map is created
-    Future.delayed(const Duration(milliseconds: 500), () {
-      if (mounted && _isMapReady) {
-        _drawRouteOnMap();
-      }
-    });
-  }
-
-  void _drawRouteOnMap() {
-    // Simplified guard conditions - remove complex state checks
-    if (!_isMapReady || 
-        mapController == null || 
-        _isDrawingRoute ||
-        !mounted) {
-      debugPrint('Skipping route draw - basic conditions not met');
-      return;
-    }
-    
-    // Check for route data availability
-    final segmentsToDraw = _selectedRoutePreference == 'Safest Path'
-        ? _currentShipment.availableRoutes?.safestPath
-        : _currentShipment.availableRoutes?.shortestPath;
-
-    if (segmentsToDraw == null || segmentsToDraw.isEmpty) {
-      debugPrint('No route segments available for selected preference');
-      return;
-    }
-
-    // Skip if already drawn for current preference
-    if (_lastDrawnShipmentId == _currentShipment.id && 
-        _lastDrawnRoutePreference == _selectedRoutePreference) {
-      debugPrint('Route already drawn for current preference');
-      return;
-    }
-
-    debugPrint('Drawing route with ${segmentsToDraw.length} segments for $_selectedRoutePreference');
-    
-    // Set drawing state
-    _isDrawingRoute = true;
-
-    try {
-      _createMarkersAndPolylines(segmentsToDraw);
-      _adjustCameraToFitRoute(segmentsToDraw);
-
-      // Mark this route as drawn
-      _lastDrawnShipmentId = _currentShipment.id;
-      _lastDrawnRoutePreference = _selectedRoutePreference;
-      
-    } catch (e) {
-      debugPrint('Error drawing route: $e');
-    } finally {
-      // Reset drawing state without setState
-      _isDrawingRoute = false;
-    }
-  }
-
-  void _createMarkersAndPolylines(List<RouteSegment> segments) {
-    final newMarkers = <Marker>{};
-    final newPolylines = <Polyline>{};
-    final allPoints = <LatLng>[];
-
-    for (int i = 0; i < segments.length; i++) {
-      final segment = segments[i];
-      
-      if (i == 0) {
-        final startLat = segment.startLocation['latitude'] as double?;
-        final startLng = segment.startLocation['longitude'] as double?;
-        
-        if (startLat != null && startLng != null) {
-          final startPoint = LatLng(startLat, startLng);
-          allPoints.add(startPoint);
-          
-          newMarkers.add(
-            Marker(
-              markerId: const MarkerId('origin'),
-              position: startPoint,
-              infoWindow: InfoWindow(
-                title: 'Origin', 
-                snippet: segment.startCity != null && segment.startSector != null
-                    ? '${segment.startSector}, ${segment.startCity}'
-                    : segment.startCity ?? segment.startCountryName
-              ),
-              icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
-            ),
-          );
-        }
-      }
-      
-      final endLat = segment.endLocation['latitude'] as double?;
-      final endLng = segment.endLocation['longitude'] as double?;
-      
-      if (endLat != null && endLng != null) {
-        final endPoint = LatLng(endLat, endLng);
-        allPoints.add(endPoint);
-        
-        if (i == segments.length - 1) {
-          newMarkers.add(
-            Marker(
-              markerId: const MarkerId('destination'),
-              position: endPoint,
-              infoWindow: InfoWindow(
-                title: 'Destination', 
-                snippet: segment.endCity != null && segment.endSector != null
-                    ? '${segment.endSector}, ${segment.endCity}'
-                    : segment.endCity ?? segment.endCountryName
-              ),
-              icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueRed),
-            ),
-          );
-        } else {
-          newMarkers.add(
-            Marker(
-              markerId: MarkerId('waypoint_$i'),
-              position: endPoint,
-              infoWindow: InfoWindow(
-                title: 'Waypoint', 
-                snippet: segment.endCity != null && segment.endSector != null
-                    ? '${segment.endSector}, ${segment.endCity}'
-                    : segment.endCity ?? segment.endCountryName
-              ),
-              icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueBlue),
-            ),
-          );
-        }
-      }
-      
-      final segmentPoints = _getSegmentPoints(segment);
-      if (segmentPoints.isNotEmpty) {
-        allPoints.addAll(segmentPoints);
-        
-        newPolylines.add(
-          Polyline(
-            polylineId: PolylineId('segment_$i'),
-            points: segmentPoints,
-            color: _getColorForTransportMode(segment.modeOfTransport),
-            width: 4,
-          ),
-        );
-      }
-    }
-
-    debugPrint('Created ${newMarkers.length} markers and ${newPolylines.length} polylines');
-    debugPrint('Total points: ${allPoints.length}');
-
-    // CRITICAL FIX: Update markers and polylines directly without setState
-    _markers = newMarkers;
-    _polylines = newPolylines;
-  }
-
-  List<LatLng> _getSegmentPoints(RouteSegment segment) {
+  // Optimize segment points to reduce buffer usage
+  List<LatLng> _getOptimizedSegmentPoints(RouteSegment segment) {
     final points = <LatLng>[];
     
     final startLat = segment.startLocation['latitude'] as double?;
@@ -471,14 +422,36 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
       debugPrint('Added straight line for ${segment.startCountryName} -> ${segment.endCountryName}');
     } else {
       try {
-        final String googleMapsApiKey = dotenv.env['GOOGLE_GEOCODING_API_KEY'] ?? '';
-        PolylinePoints polylinePoints = PolylinePoints(apiKey: googleMapsApiKey);
+        // Decode polyline and optimize points to prevent buffer overflow
         List<PointLatLng> decodedPoints = PolylinePoints.decodePolyline(segment.routeDescription);
         
-        for (var point in decodedPoints) {
+        // Aggressive point reduction to prevent buffer overflow
+        // For very long routes, we need to be more aggressive
+        final maxPoints = 30; // Maximum points per segment (reduced from 50)
+        final minStep = 5; // Minimum step size
+        
+        // Calculate step size based on total points
+        final step = (decodedPoints.length ~/ maxPoints).clamp(minStep, decodedPoints.length);
+        
+        final optimizedPoints = <PointLatLng>[];
+        for (int i = 0; i < decodedPoints.length; i += step) {
+          optimizedPoints.add(decodedPoints[i]);
+          // Break early if we've reached our limit
+          if (optimizedPoints.length >= maxPoints) break;
+        }
+        
+        // Always add the last point for route completion
+        if (decodedPoints.isNotEmpty && optimizedPoints.length < maxPoints) {
+          if (optimizedPoints.isEmpty || !optimizedPoints.contains(decodedPoints.last)) {
+            optimizedPoints.add(decodedPoints.last);
+          }
+        }
+        
+        for (var point in optimizedPoints) {
           points.add(LatLng(point.latitude, point.longitude));
         }
-        debugPrint('Decoded ${decodedPoints.length} points for ${segment.startCountryName} -> ${segment.endCountryName}');
+        
+        debugPrint('Aggressively optimized ${optimizedPoints.length}/${decodedPoints.length} points for ${segment.startCountryName} -> ${segment.endCountryName}');
       } catch (e) {
         debugPrint('Failed to decode polyline, using straight line: $e');
         points.add(LatLng(startLat, startLng));
@@ -487,6 +460,20 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
     }
     
     return points;
+  }
+
+  // Add patterns for different transport modes
+  List<PatternItem> _getPatternForTransportMode(String mode) {
+    switch (mode.toLowerCase()) {
+      case 'flight':
+        return [PatternItem.dash(10), PatternItem.gap(5)];
+      case 'train':
+        return [PatternItem.dot, PatternItem.gap(5)];
+      case 'seaway':
+        return [PatternItem.dash(15), PatternItem.gap(10)];
+      default: // road
+        return [PatternItem.dash(5), PatternItem.gap(3)];
+    }
   }
 
   Color _getColorForTransportMode(String mode) {
@@ -504,68 +491,8 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
     }
   }
 
-  void _adjustCameraToFitRoute(List<RouteSegment> segments) {
-    if (mapController == null || segments.isEmpty || !mounted) {
-      return;
-    }
-
-    final positions = <LatLng>[];
-    for (final seg in segments) {
-      final start = seg.startLocation;
-      final end = seg.endLocation;
-      if (start.isNotEmpty && start['latitude'] != null && start['longitude'] != null) {
-        positions.add(LatLng(start['latitude']!, start['longitude']!));
-      }
-      if (end.isNotEmpty && end['latitude'] != null && end['longitude'] != null) {
-        positions.add(LatLng(end['latitude']!, end['longitude']!));
-      }
-    }
-    
-    if (positions.isEmpty) {
-      debugPrint('No coordinates to adjust camera to.');
-      return;
-    }
-
-    double minLat = positions.map((p) => p.latitude).reduce(min);
-    double maxLat = positions.map((p) => p.latitude).reduce(max);
-    double minLng = positions.map((p) => p.longitude).reduce(min);
-    double maxLng = positions.map((p) => p.longitude).reduce(max);
-
-    double latPadding = (maxLat - minLat) * 0.2;
-    double lngPadding = (maxLng - minLng) * 0.2;
-
-    final bounds = LatLngBounds(
-      southwest: LatLng(minLat - latPadding, minLng - lngPadding),
-      northeast: LatLng(maxLat + latPadding, maxLng + lngPadding),
-    );
-
-    // Delayed camera update without complex state checks
-    Future.delayed(const Duration(milliseconds: 400), () {
-      if (mapController != null && mounted && !_isDrawingRoute) {
-        try {
-          mapController!.animateCamera(
-            CameraUpdate.newLatLngBounds(bounds, 80.0),
-          );
-          debugPrint('Camera adjusted to fit route bounds');
-        } catch (e) {
-          debugPrint('Error with bounds camera update: $e');
-          // Fallback to center point if bounds fail
-          try {
-            final center = LatLng(
-              (minLat + maxLat) / 2,
-              (minLng + maxLng) / 2,
-            );
-            mapController!.animateCamera(
-              CameraUpdate.newLatLngZoom(center, 8.0),
-            );
-            debugPrint('Fallback camera update applied');
-          } catch (fallbackError) {
-            debugPrint('Fallback camera update also failed: $fallbackError');
-          }
-        }
-      }
-    });
-  }
+  // Map-related methods have been removed as the map is no longer displayed in this screen
+  // Users can view the map in the dedicated tracking screen
 
   String _formatDuration(Duration duration) {
     String twoDigits(int n) => n.toString().padLeft(2, "0");
@@ -587,76 +514,8 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
     return '${distance.toStringAsFixed(0)} m';
   }
 
-  Widget _buildGoogleMapWidget() {
-    try {
-      // Get platform-specific configuration
-      final mapConfig = GoogleMapsService.getMapConfiguration();
-      
-      return GoogleMap(
-        key: const ValueKey('route_selection_map'),
-        initialCameraPosition: const CameraPosition(
-          target: LatLng(20.5937, 78.9629), // Center of India
-          zoom: 5.0,
-        ),
-        onMapCreated: _onMapCreated,
-        markers: _markers,
-        polylines: _polylines,
-        myLocationButtonEnabled: mapConfig['myLocationButtonEnabled'] as bool,
-        zoomControlsEnabled: mapConfig['zoomControlsEnabled'] as bool,
-        mapType: mapConfig['mapType'] as MapType,
-        compassEnabled: mapConfig['compassEnabled'] as bool,
-        rotateGesturesEnabled: mapConfig['rotateGesturesEnabled'] as bool,
-        scrollGesturesEnabled: mapConfig['scrollGesturesEnabled'] as bool,
-        tiltGesturesEnabled: mapConfig['tiltGesturesEnabled'] as bool,
-        zoomGesturesEnabled: mapConfig['zoomGesturesEnabled'] as bool,
-        onTap: (LatLng position) {
-          debugPrint('Map tapped at: ${position.latitude}, ${position.longitude}');
-        },
-      );
-    } catch (e) {
-      // Handle Google Maps initialization errors
-      debugPrint('Error initializing Google Maps: $e');
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.map_outlined,
-              size: 48,
-              color: Colors.grey.shade600,
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Map not available',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Please check your internet connection and API configuration',
-              style: TextStyle(
-                fontSize: 12,
-                color: Colors.grey.shade600,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: () {
-                // Try to reload the map
-                setState(() {
-                  // This will trigger a rebuild
-                });
-              },
-              child: const Text('Retry'),
-            ),
-          ],
-        ),
-      );
-    }
-  }
+  // Map-related methods have been removed as the map is no longer displayed in this screen
+  // Users can view the map in the dedicated tracking screen
 
   Widget _buildInfoRow(BuildContext context, IconData icon, String title, String value) {
     return Padding(
@@ -848,6 +707,28 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    debugPrint('Building RouteSelectionScreen');
+    debugPrint('Shipment ID: ${widget.shipment.id}');
+    debugPrint('Available routes: ${widget.shipment.availableRoutes != null}');
+    if (widget.shipment.availableRoutes != null) {
+      debugPrint('Shortest path segments: ${widget.shipment.availableRoutes!.shortestPath.length}');
+      debugPrint('Safest path segments: ${widget.shipment.availableRoutes!.safestPath.length}');
+    }
+    
+    final shipmentToRender = _currentShipment;
+    final shortestPath = shipmentToRender.availableRoutes?.shortestPath ?? [];
+    final safestPath = shipmentToRender.availableRoutes?.safestPath ?? [];
+    
+    debugPrint('Shortest path length: ${shortestPath.length}');
+    debugPrint('Safest path length: ${safestPath.length}');
+    
+    // Calculate totals for shortest path
+    final shortestPathCost = shortestPath.fold<double>(0, (sum, segment) => sum + segment.estimatedCost);
+    final safestPathCost = safestPath.fold<double>(0, (sum, segment) => sum + segment.estimatedCost);
+    
+    debugPrint('Shortest path cost: $shortestPathCost');
+    debugPrint('Safest path cost: $safestPathCost');
+    
     return Scaffold(
       appBar: AppBar(
         title: const Text('Shipment Details & Route'),
@@ -888,14 +769,7 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
                 _selectedRoutePreference = streamShipment.routePreference ?? 'Shortest Path';
                 _isInitialized = true;
                 
-                // Draw initial route after map is ready
-                if (streamShipment.availableRoutes != null) {
-                  Future.delayed(const Duration(milliseconds: 1000), () {
-                    if (mounted && _isMapReady && !_isDrawingRoute) {
-                      _drawRouteOnMap();
-                    }
-                  });
-                }
+                // No need to draw route as map is no longer in this screen
               }
             });
           }
@@ -911,8 +785,8 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
           final shortestPathDistance = shortestPath.fold(0.0, (sum, seg) => sum + seg.distance);
           final safestPathDistance = safestPath.fold(0.0, (sum, seg) => sum + seg.distance);
           
-          final shortestPathDuration = shortestPath.fold(Duration.zero, (sum, seg) => sum + seg.estimatedDeliveryTime.difference(shipmentToRender.createdAt));
-          final safestPathDuration = safestPath.fold(Duration.zero, (sum, seg) => sum + seg.estimatedDeliveryTime.difference(shipmentToRender.createdAt));
+          final shortestPathDuration = shortestPath.fold(Duration.zero, (sum, seg) => sum + (seg.estimatedDeliveryTime.isAfter(shipmentToRender.createdAt ?? DateTime.now()) ? seg.estimatedDeliveryTime.difference(shipmentToRender.createdAt ?? DateTime.now()) : Duration.zero));
+          final safestPathDuration = safestPath.fold(Duration.zero, (sum, seg) => sum + (seg.estimatedDeliveryTime.isAfter(shipmentToRender.createdAt ?? DateTime.now()) ? seg.estimatedDeliveryTime.difference(shipmentToRender.createdAt ?? DateTime.now()) : Duration.zero));
 
           final bool isBooked = shipmentToRender.status == 'booked';
           final bool isCancelled = shipmentToRender.status == 'cancelled';
@@ -1108,7 +982,7 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
                 ),
                 
                 Text(
-                  'Route Map View',
+                  'Route Visualization',
                   key: const ValueKey('map_title'),
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.bold,
@@ -1116,17 +990,48 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
                       ),
                 ),
                 const SizedBox(height: 10),
-                Container(
-                  key: const ValueKey('map_container'),
-                  height: 300,
-                  width: double.infinity, // Ensure full width
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(15),
-                    border: Border.all(color: Theme.of(context).primaryColor, width: 2),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(15),
-                    child: _buildGoogleMapWidget(),
+                Card(
+                  elevation: 4,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Column(
+                      children: [
+                        const Icon(Icons.map_outlined, size: 48, color: Colors.grey),
+                        const SizedBox(height: 16),
+                        const Text(
+                          'Interactive Route Map',
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'For detailed route visualization, please navigate to the tracking screen after booking your shipment.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.grey),
+                        ),
+                        const SizedBox(height: 16),
+                        ElevatedButton(
+                          onPressed: () {
+                            // Navigate to dedicated tracking screen
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => DedicatedTrackingScreen(shipment: _currentShipment),
+                              ),
+                            );
+                          },
+                          child: const Text('View Route Map'),
+                        ),
+                        const SizedBox(height: 8),
+                        ElevatedButton(
+                          onPressed: () {
+                            // Navigate to simple map test screen
+                            Navigator.pushNamed(context, '/simple_map_test');
+                          },
+                          child: const Text('Test Simple Map'),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 const SizedBox(height: 20),
