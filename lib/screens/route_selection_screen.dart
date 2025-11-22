@@ -1012,23 +1012,18 @@ class _RouteSelectionScreenState extends State<RouteSelectionScreen> {
                         const SizedBox(height: 16),
                         ElevatedButton(
                           onPressed: () {
-                            // Navigate to dedicated tracking screen
+                            // Navigate to dedicated tracking screen with the currently selected route preference
                             Navigator.push(
                               context,
                               MaterialPageRoute(
-                                builder: (context) => DedicatedTrackingScreen(shipment: _currentShipment),
+                                builder: (context) => DedicatedTrackingScreen(
+                                  shipment: _currentShipment,
+                                  selectedRoutePreference: _selectedRoutePreference,
+                                ),
                               ),
                             );
                           },
                           child: const Text('View Route Map'),
-                        ),
-                        const SizedBox(height: 8),
-                        ElevatedButton(
-                          onPressed: () {
-                            // Navigate to simple map test screen
-                            Navigator.pushNamed(context, '/simple_map_test');
-                          },
-                          child: const Text('Test Simple Map'),
                         ),
                       ],
                     ),

@@ -6,11 +6,13 @@ import 'package:flutter_polyline_points/flutter_polyline_points.dart';
 import 'dart:async';
 import 'package:logistics_supply_app/services/google_maps_service.dart';
 import 'dart:math' show pi, sin, cos, sqrt, atan2;
+import 'dart:convert';
 
 class DedicatedTrackingScreen extends StatefulWidget {
   final Shipment shipment;
+  final String? selectedRoutePreference; // Add selected route preference parameter
 
-  const DedicatedTrackingScreen({super.key, required this.shipment});
+  const DedicatedTrackingScreen({super.key, required this.shipment, this.selectedRoutePreference});
 
   @override
   State<DedicatedTrackingScreen> createState() => _DedicatedTrackingScreenState();
@@ -23,9 +25,9 @@ class _DedicatedTrackingScreenState extends State<DedicatedTrackingScreen> {
   
   bool _isMapReady = false;
   bool _isDrawingRoute = false;
-  String _selectedRoutePreference = 'Shortest Path';
+  String _selectedRoutePreference = 'Shortest Path'; // Will be initialized in initState
   
-  // Add throttling variables to prevent excessive rebuilds
+  // Buffer management
   int _mapUpdateCounter = 0;
   static const int MAX_MAP_UPDATES = 3;
   DateTime _lastMapUpdate = DateTime.now();
@@ -38,24 +40,19 @@ class _DedicatedTrackingScreenState extends State<DedicatedTrackingScreen> {
   @override
   void initState() {
     super.initState();
-    _selectedRoutePreference = widget.shipment.routePreference ?? 'Shortest Path';
-    
-    debugPrint('Initializing DedicatedTrackingScreen');
-    debugPrint('Shipment ID: ${widget.shipment.id}');
-    debugPrint('Available routes: ${widget.shipment.availableRoutes != null}');
-    if (widget.shipment.availableRoutes != null) {
-      debugPrint('Shortest path segments: ${widget.shipment.availableRoutes!.shortestPath.length}');
-      debugPrint('Safest path segments: ${widget.shipment.availableRoutes!.safestPath.length}');
-    } else {
-      debugPrint('No available routes in shipment data');
-    }
-    debugPrint('Selected route preference: $_selectedRoutePreference');
+    // Use the passed selected route preference, or fall back to shipment's preference, or default to 'Shortest Path'
+    _selectedRoutePreference = widget.selectedRoutePreference ?? 
+                             widget.shipment.routePreference ?? 
+                             'Shortest Path';
     
     // Add periodic cleanup
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         // Try to draw route after first frame, but only once
         if (!_routeDrawn) {
+          // Reset the drawing state to ensure initial draw
+          _mapUpdateCounter = 0;
+          _lastMapUpdate = DateTime.now().subtract(const Duration(seconds: 10)); // Allow immediate redraw
           _drawRouteOnMap();
         }
         
@@ -76,10 +73,24 @@ class _DedicatedTrackingScreenState extends State<DedicatedTrackingScreen> {
   }
   
   void _cleanupMapResources() {
-    debugPrint('Cleaning up map resources');
     if (_mapUpdateCounter > MAX_MAP_UPDATES) {
       _mapUpdateCounter = 0;
       _lastMapUpdate = DateTime.now().subtract(const Duration(seconds: 10)); // Reset timer
+    }
+  }
+
+  // Method to update the route preference and redraw the route
+  void _updateRoutePreference(String newPreference) {
+    if (_selectedRoutePreference != newPreference) {
+      setState(() {
+        _selectedRoutePreference = newPreference;
+        _routeDrawn = false; // Reset to allow redraw
+        _mapUpdateCounter = 0; // Reset update counter
+        _lastMapUpdate = DateTime.now().subtract(const Duration(seconds: 10)); // Allow immediate redraw
+      });
+      
+      // Redraw the route with the new preference
+      _drawRouteOnMap();
     }
   }
 
@@ -104,6 +115,9 @@ class _DedicatedTrackingScreenState extends State<DedicatedTrackingScreen> {
       // Draw route after camera is set
       Future.delayed(const Duration(milliseconds: 500), () {
         if (mounted && _isMapReady && !_routeDrawn) {
+          // Reset the drawing state to ensure initial draw
+          _mapUpdateCounter = 0;
+          _lastMapUpdate = DateTime.now().subtract(const Duration(seconds: 10)); // Allow immediate redraw
           _drawRouteOnMap();
         }
       });
@@ -113,22 +127,17 @@ class _DedicatedTrackingScreenState extends State<DedicatedTrackingScreen> {
   }
 
   void _drawRouteOnMap() {
-    // Prevent excessive calls
-    if (_routeDrawn) {
-      return;
-    }
-    
-    // Time-based throttling
+    // Time-based throttling - but allow initial draw
     final now = DateTime.now();
     final timeSinceLastUpdate = now.difference(_lastMapUpdate).inMilliseconds;
-    if (timeSinceLastUpdate < MIN_UPDATE_INTERVAL) {
+    if (timeSinceLastUpdate < MIN_UPDATE_INTERVAL && _routeDrawn) {
+      // Only apply throttling if route has already been drawn
       return;
     }
     
-    // Buffer management
-    _mapUpdateCounter++;
-    if (_mapUpdateCounter > MAX_MAP_UPDATES) {
-      _routeDrawn = true; // Mark as drawn to prevent further attempts
+    // Buffer management - but allow initial draw
+    if (_mapUpdateCounter > MAX_MAP_UPDATES && _routeDrawn) {
+      // Only apply buffer limit if route has already been drawn
       return;
     }
     
@@ -139,7 +148,6 @@ class _DedicatedTrackingScreenState extends State<DedicatedTrackingScreen> {
     }
     
     if (widget.shipment.availableRoutes == null) {
-      _routeDrawn = true;
       return;
     }
     
@@ -162,18 +170,18 @@ class _DedicatedTrackingScreenState extends State<DedicatedTrackingScreen> {
     }
     
     if (segmentsToDraw.isEmpty || !hasValidSegments) {
-      _routeDrawn = true;
       // Even if no segments, try to show markers for origin and destination
       if (segmentsToDraw.isNotEmpty) {
         _isDrawingRoute = true;
         _createMarkersAndPolylines(segmentsToDraw);
         _isDrawingRoute = false;
+        _routeDrawn = true; // Mark as drawn after successful completion
       }
       return;
     }
 
     _isDrawingRoute = true;
-    _routeDrawn = true; // Mark as drawn immediately to prevent multiple calls
+    _mapUpdateCounter++; // Only increment counter for actual drawing attempts
 
     try {
       _createMarkersAndPolylines(segmentsToDraw);
@@ -184,22 +192,20 @@ class _DedicatedTrackingScreenState extends State<DedicatedTrackingScreen> {
       Future.delayed(const Duration(milliseconds: 500), () {
         if (mounted) {
           _isDrawingRoute = false;
+          _routeDrawn = true; // Mark as drawn after successful completion
         }
       });
     }
   }
 
   void _createMarkersAndPolylines(List<RouteSegment> segments) {
-    debugPrint('Creating markers and polylines for ${segments.length} segments');
-    
-    // Only update if there are actual changes
+    // Create new sets for markers and polylines
     final newMarkers = <Marker>{};
     final newPolylines = <Polyline>{};
     final allPoints = <LatLng>[];
 
     for (int i = 0; i < segments.length; i++) {
       final segment = segments[i];
-      debugPrint('Processing segment $i: ${segment.startCountryName} -> ${segment.endCountryName}');
       
       if (i == 0) {
         final startLat = segment.startLocation['latitude'] as double?;
@@ -222,9 +228,6 @@ class _DedicatedTrackingScreenState extends State<DedicatedTrackingScreen> {
               icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
             ),
           );
-          debugPrint('Added origin marker at $startLat, $startLng');
-        } else {
-          debugPrint('Missing origin coordinates');
         }
       }
       
@@ -249,15 +252,11 @@ class _DedicatedTrackingScreenState extends State<DedicatedTrackingScreen> {
               icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueRed),
             ),
           );
-          debugPrint('Added destination marker at $endLat, $endLng');
         }
-      } else {
-        debugPrint('Missing destination coordinates');
       }
       
       // Create polyline for this segment
       final segmentPoints = _getOptimizedSegmentPoints(segment);
-      debugPrint('Segment $i has ${segmentPoints.length} optimized points');
       if (segmentPoints.isNotEmpty) {
         allPoints.addAll(segmentPoints);
         
@@ -271,7 +270,6 @@ class _DedicatedTrackingScreenState extends State<DedicatedTrackingScreen> {
             zIndex: 1, // Ensure polyline is visible above map
           ),
         );
-        debugPrint('Added polyline for segment $i with ${segmentPoints.length} points');
       } else {
         // Fallback: Create straight line if no route description
         final startLat = segment.startLocation['latitude'] as double?;
@@ -295,40 +293,16 @@ class _DedicatedTrackingScreenState extends State<DedicatedTrackingScreen> {
               zIndex: 1,
             ),
           );
-          debugPrint('Added straight line polyline for segment $i');
-        } else {
-          debugPrint('Cannot create polyline - missing coordinates');
         }
       }
     }
 
-    debugPrint('Created ${newMarkers.length} markers and ${newPolylines.length} polylines');
-    debugPrint('Total points: ${allPoints.length}');
-
-    // Only update state if there are actual changes
-    bool markersChanged = _markers.length != newMarkers.length || 
-        !_markers.containsAll(newMarkers) || 
-        !newMarkers.containsAll(_markers);
-    
-    bool polylinesChanged = _polylines.length != newPolylines.length || 
-        !_polylines.containsAll(newPolylines) || 
-        !newPolylines.containsAll(_polylines);
-    
-    if (markersChanged || polylinesChanged) {
-      debugPrint('Markers or polylines changed, updating state');
-      _markers = newMarkers;
-      _polylines = newPolylines;
-      
-      if (mapController != null && mounted) {
-        // Use a small delay to prevent excessive rebuilds
-        Future.delayed(const Duration(milliseconds: 100), () {
-          if (mounted) {
-            setState(() {});
-          }
-        });
-      }
-    } else {
-      debugPrint('No changes in markers or polylines, skipping state update');
+    // Update the map with new markers and polylines
+    if (mapController != null && mounted) {
+      setState(() {
+        _markers = newMarkers;
+        _polylines = newPolylines;
+      });
     }
   }
 
@@ -344,7 +318,35 @@ class _DedicatedTrackingScreenState extends State<DedicatedTrackingScreen> {
       return points;
     }
     
-    if (segment.routeDescription == 'straight_line_polyline' || segment.routeDescription.isEmpty) {
+    // Check if this is a flight segment by looking at the mode of transport
+    final isFlight = segment.modeOfTransport.toLowerCase() == 'flight';
+    
+    if (isFlight) {
+      // Handle flight routes with JSON format
+      try {
+        // Parse the JSON format for flight routes
+        if (segment.routeDescription.isNotEmpty && segment.routeDescription != 'straight_line_polyline') {
+          final List<dynamic> flightPoints = json.decode(segment.routeDescription);
+          for (final point in flightPoints) {
+            if (point is Map<String, dynamic>) {
+              final lat = point['latitude'] as double?;
+              final lng = point['longitude'] as double?;
+              if (lat != null && lng != null) {
+                points.add(LatLng(lat, lng));
+              }
+            }
+          }
+        } else {
+          // Fallback to straight line
+          points.add(LatLng(startLat, startLng));
+          points.add(LatLng(endLat, endLng));
+        }
+      } catch (e) {
+        // Fallback to straight line if parsing fails
+        points.add(LatLng(startLat, startLng));
+        points.add(LatLng(endLat, endLng));
+      }
+    } else if (segment.routeDescription == 'straight_line_polyline' || segment.routeDescription.isEmpty) {
       points.add(LatLng(startLat, startLng));
       points.add(LatLng(endLat, endLng));
     } else {
@@ -518,109 +520,407 @@ class _DedicatedTrackingScreenState extends State<DedicatedTrackingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    debugPrint('Building DedicatedTrackingScreen');
-    debugPrint('Shipment ID: ${widget.shipment.id}');
-    debugPrint('Available routes: ${widget.shipment.availableRoutes != null}');
-    if (widget.shipment.availableRoutes != null) {
-      debugPrint('Shortest path segments: ${widget.shipment.availableRoutes!.shortestPath.length}');
-      debugPrint('Safest path segments: ${widget.shipment.availableRoutes!.safestPath.length}');
-    }
-    
     return Scaffold(
       appBar: AppBar(
         title: const Text('Shipment Tracking'),
         backgroundColor: Theme.of(context).primaryColor,
         foregroundColor: Colors.white,
       ),
-      body: Column(
-        children: [
-          // Map container - use stable key to prevent rebuilds
-          Expanded(
-            key: const ValueKey('map_container'),
-            flex: 3,
-            child: Card(
-              margin: const EdgeInsets.all(16),
-              elevation: 4,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(15),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(15),
-                child: _buildGoogleMapWidget(),
-              ),
-            ),
-          ),
-          
-          // Shipment info - use stable key to prevent rebuilds
-          Expanded(
-            key: const ValueKey('shipment_info'),
-            flex: 2,
-            child: Card(
-              margin: const EdgeInsets.all(16),
-              elevation: 4,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(15),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Shipment Details',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          // For very narrow screens, use a vertical layout
+          if (constraints.maxWidth < 600) {
+            return Column(
+              children: [
+                // Route preference selector
+                if (widget.shipment.availableRoutes?.shortestPath.isNotEmpty == true && 
+                    widget.shipment.availableRoutes?.safestPath.isNotEmpty == true) ...[
+                  Container(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Text('Route: ', style: TextStyle(fontWeight: FontWeight.bold)),
+                        DropdownButton<String>(
+                          value: _selectedRoutePreference,
+                          items: const [
+                            DropdownMenuItem(
+                              value: 'Shortest Path',
+                              child: Text('Shortest Path'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'Safest Path',
+                              child: Text('Safest Path'),
+                            ),
+                          ],
+                          onChanged: (String? newValue) {
+                            if (newValue != null) {
+                              _updateRoutePreference(newValue);
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                
+                // Map container - take most of the space
+                Expanded(
+                  flex: 3,
+                  child: Card(
+                    margin: const EdgeInsets.all(16),
+                    elevation: 4,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(15),
+                      child: _buildGoogleMapWidget(),
+                    ),
+                  ),
+                ),
+                
+                // Shipment info - scrollable
+                Expanded(
+                  flex: 2,
+                  child: Card(
+                    margin: const EdgeInsets.all(16),
+                    elevation: 4,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Shipment Details',
+                              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            _buildShipmentInfoRow(
+                              context,
+                              'Origin',
+                              widget.shipment.originCountryName,
+                            ),
+                            const SizedBox(height: 8),
+                            _buildShipmentInfoRow(
+                              context,
+                              'Destination',
+                              widget.shipment.destinationCountryName,
+                            ),
+                            const SizedBox(height: 8),
+                            _buildShipmentInfoRow(
+                              context,
+                              'Status',
+                              widget.shipment.status ?? 'Unknown',
+                            ),
+                            const SizedBox(height: 8),
+                            _buildShipmentInfoRow(
+                              context,
+                              'Preference',
+                              widget.shipment.routePreference ?? 'Not selected',
+                            ),
+                            const SizedBox(height: 8),
+                            // Add debug info
+                            _buildShipmentInfoRow(
+                              context,
+                              'Routes Available',
+                              (widget.shipment.availableRoutes != null).toString(),
+                            ),
+                            if (widget.shipment.availableRoutes != null) ...[
+                              _buildShipmentInfoRow(
+                                context,
+                                'Shortest Path Segments',
+                                widget.shipment.availableRoutes!.shortestPath.length.toString(),
+                              ),
+                              _buildShipmentInfoRow(
+                                context,
+                                'Safest Path Segments',
+                                widget.shipment.availableRoutes!.safestPath.length.toString(),
+                              ),
+                              const SizedBox(height: 16),
+                              const Text(
+                                'Route Segments:',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              // Show details for the currently selected route
+                              ...() {
+                                final segments = _selectedRoutePreference == 'Safest Path'
+                                    ? widget.shipment.availableRoutes!.safestPath
+                                    : widget.shipment.availableRoutes!.shortestPath;
+                                
+                                return List<Widget>.generate(segments.length, (index) {
+                                  final segment = segments[index];
+                                  return Container(
+                                    margin: const EdgeInsets.only(bottom: 12),
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color: Theme.of(context).colorScheme.surface,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                        color: Theme.of(context).colorScheme.outline.withOpacity(0.2),
+                                      ),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Segment ${index + 1}',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 16,
+                                            color: Theme.of(context).colorScheme.primary,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        _buildShipmentInfoRow(
+                                          context,
+                                          'From',
+                                          segment.startCity != null && segment.startSector != null
+                                              ? '${segment.startSector}, ${segment.startCity}'
+                                              : (segment.startCity ?? segment.startCountryName),
+                                        ),
+                                        _buildShipmentInfoRow(
+                                          context,
+                                          'To',
+                                          segment.endCity != null && segment.endSector != null
+                                              ? '${segment.endSector}, ${segment.endCity}'
+                                              : (segment.endCity ?? segment.endCountryName),
+                                        ),
+                                        _buildShipmentInfoRow(
+                                          context,
+                                          'Mode',
+                                          segment.modeOfTransport,
+                                        ),
+                                        _buildShipmentInfoRow(
+                                          context,
+                                          'Distance',
+                                          '${segment.distance.toStringAsFixed(2)} km',
+                                        ),
+                                        _buildShipmentInfoRow(
+                                          context,
+                                          'Cost',
+                                          '${segment.estimatedCost.toStringAsFixed(2)}',
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                });
+                              }(),
+                            ],
+                          ],
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    _buildShipmentInfoRow(
-                      context,
-                      'Origin',
-                      widget.shipment.originCountryName,
-                    ),
-                    const SizedBox(height: 8),
-                    _buildShipmentInfoRow(
-                      context,
-                      'Destination',
-                      widget.shipment.destinationCountryName,
-                    ),
-                    const SizedBox(height: 8),
-                    _buildShipmentInfoRow(
-                      context,
-                      'Status',
-                      widget.shipment.status ?? 'Unknown',
-                    ),
-                    const SizedBox(height: 8),
-                    _buildShipmentInfoRow(
-                      context,
-                      'Preference',
-                      widget.shipment.routePreference ?? 'Not selected',
-                    ),
-                    const SizedBox(height: 8),
-                    // Add debug info
-                    _buildShipmentInfoRow(
-                      context,
-                      'Routes Available',
-                      (widget.shipment.availableRoutes != null).toString(),
-                    ),
-                    if (widget.shipment.availableRoutes != null) ...[
-                      _buildShipmentInfoRow(
-                        context,
-                        'Shortest Path Segments',
-                        widget.shipment.availableRoutes!.shortestPath.length.toString(),
-                      ),
-                      _buildShipmentInfoRow(
-                        context,
-                        'Safest Path Segments',
-                        widget.shipment.availableRoutes!.safestPath.length.toString(),
+                  ),
+                ),
+              ],
+            );
+          } else {
+            // For wider screens, use a horizontal layout
+            return Row(
+              children: [
+                // Left side - map and route selector
+                Expanded(
+                  flex: 2,
+                  child: Column(
+                    children: [
+                      // Route preference selector
+                      if (widget.shipment.availableRoutes?.shortestPath.isNotEmpty == true && 
+                          widget.shipment.availableRoutes?.safestPath.isNotEmpty == true) ...[
+                        Container(
+                          padding: const EdgeInsets.all(16.0),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Text('Route: ', style: TextStyle(fontWeight: FontWeight.bold)),
+                              DropdownButton<String>(
+                                value: _selectedRoutePreference,
+                                items: const [
+                                  DropdownMenuItem(
+                                    value: 'Shortest Path',
+                                    child: Text('Shortest Path'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'Safest Path',
+                                    child: Text('Safest Path'),
+                                  ),
+                                ],
+                                onChanged: (String? newValue) {
+                                  if (newValue != null) {
+                                    _updateRoutePreference(newValue);
+                                  }
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      
+                      // Map container
+                      Expanded(
+                        child: Card(
+                          margin: const EdgeInsets.all(16),
+                          elevation: 4,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(15),
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(15),
+                            child: _buildGoogleMapWidget(),
+                          ),
+                        ),
                       ),
                     ],
-                  ],
+                  ),
                 ),
-              ),
-            ),
-          ),
-        ],
+                
+                // Right side - shipment info
+                Expanded(
+                  flex: 1,
+                  child: Card(
+                    margin: const EdgeInsets.all(16),
+                    elevation: 4,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Shipment Details',
+                              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            _buildShipmentInfoRow(
+                              context,
+                              'Origin',
+                              widget.shipment.originCountryName,
+                            ),
+                            const SizedBox(height: 8),
+                            _buildShipmentInfoRow(
+                              context,
+                              'Destination',
+                              widget.shipment.destinationCountryName,
+                            ),
+                            const SizedBox(height: 8),
+                            _buildShipmentInfoRow(
+                              context,
+                              'Status',
+                              widget.shipment.status ?? 'Unknown',
+                            ),
+                            const SizedBox(height: 8),
+                            _buildShipmentInfoRow(
+                              context,
+                              'Preference',
+                              widget.shipment.routePreference ?? 'Not selected',
+                            ),
+                            const SizedBox(height: 8),
+                            // Add debug info
+                            _buildShipmentInfoRow(
+                              context,
+                              'Routes Available',
+                              (widget.shipment.availableRoutes != null).toString(),
+                            ),
+                            if (widget.shipment.availableRoutes != null) ...[
+                              _buildShipmentInfoRow(
+                                context,
+                                'Shortest Path Segments',
+                                widget.shipment.availableRoutes!.shortestPath.length.toString(),
+                              ),
+                              _buildShipmentInfoRow(
+                                context,
+                                'Safest Path Segments',
+                                widget.shipment.availableRoutes!.safestPath.length.toString(),
+                              ),
+                              const SizedBox(height: 16),
+                              const Text(
+                                'Route Segments:',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              // Show details for the currently selected route
+                              ...() {
+                                final segments = _selectedRoutePreference == 'Safest Path'
+                                    ? widget.shipment.availableRoutes!.safestPath
+                                    : widget.shipment.availableRoutes!.shortestPath;
+                                
+                                return List<Widget>.generate(segments.length, (index) {
+                                  final segment = segments[index];
+                                  return Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Segment ${index + 1}:',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      _buildShipmentInfoRow(
+                                        context,
+                                        '  From',
+                                        segment.startCity != null && segment.startSector != null
+                                            ? '${segment.startSector}, ${segment.startCity}'
+                                            : (segment.startCity ?? segment.startCountryName),
+                                      ),
+                                      _buildShipmentInfoRow(
+                                        context,
+                                        '  To',
+                                        segment.endCity != null && segment.endSector != null
+                                            ? '${segment.endSector}, ${segment.endCity}'
+                                            : (segment.endCity ?? segment.endCountryName),
+                                      ),
+                                      _buildShipmentInfoRow(
+                                        context,
+                                        '  Mode',
+                                        segment.modeOfTransport,
+                                      ),
+                                      _buildShipmentInfoRow(
+                                        context,
+                                        '  Distance',
+                                        '${segment.distance.toStringAsFixed(2)} km',
+                                      ),
+                                      _buildShipmentInfoRow(
+                                        context,
+                                        '  Cost',
+                                        '${segment.estimatedCost.toStringAsFixed(2)}',
+                                      ),
+                                      const SizedBox(height: 8),
+                                      if (index < segments.length - 1)
+                                        const Divider(height: 16),
+                                    ],
+                                  );
+                                });
+                              }(),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          }
+        },
       ),
     );
   }
@@ -655,8 +955,8 @@ class _DedicatedTrackingScreenState extends State<DedicatedTrackingScreen> {
           zoom: 5.0,
         ),
         onMapCreated: _onMapCreated,
-        markers: _markers,
-        polylines: _polylines,
+        markers: Set<Marker>.of(_markers), // Create a new Set to ensure change detection
+        polylines: Set<Polyline>.of(_polylines), // Create a new Set to ensure change detection
         myLocationButtonEnabled: mapConfig['myLocationButtonEnabled'] as bool,
         zoomControlsEnabled: mapConfig['zoomControlsEnabled'] as bool,
         mapType: mapConfig['mapType'] as MapType,
@@ -687,7 +987,9 @@ class _DedicatedTrackingScreenState extends State<DedicatedTrackingScreen> {
               if (mounted && !_isDrawingRoute) {
                 // Just trigger a rebuild if markers/polylines changed
                 // Don't redraw the entire route
-                setState(() {});
+                setState(() {
+                  // Force rebuild of the GoogleMap widget
+                });
               }
             });
           }

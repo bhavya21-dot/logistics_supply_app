@@ -1,0 +1,4 @@
+firebase-functions==4.4.0
+firebase-admin==6.2.0
+requests==2.31.0
+polyline==1.4.0
